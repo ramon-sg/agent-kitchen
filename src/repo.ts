@@ -237,10 +237,11 @@ const CODE = [...["js", "cjs", "mjs", "jsx", "ts", "cts", "mts", "tsx"].map((ext
  * @example usedInCode(root, "@ramon-sg/github-rest") // false
  */
 export function usedInCode(root: string, name: string): boolean {
-  const between = `["'/, ]+`;
-  const imported = `(from|import|require|resolve)[[:space:](]*["']${name}["'/]`;
-  const read = `node_modules${between}${name.split("/").join(between)}["'/]`;
-  return git(root, ["grep", "--untracked", "-lE", "-e", imported, "-e", read, "--", ...CODE]) !== null;
+  // Between the parts of a path, written whole or joined, on one line or several.
+  const parts = name.split("/").join(`["'/,\\s]+`);
+  const use = new RegExp(`(?:from|import|require|resolve)[\\s(]*["']${name}["'/]|node_modules["'/,\\s]+${parts}["'/]`);
+  const files = git(root, ["grep", "--untracked", "-lzF", "-e", name.split("/").at(-1) ?? name, "--", ...CODE])?.split("\0") ?? [];
+  return files.some((file) => file !== "" && use.test(readFileSync(join(root, file), "utf8")));
 }
 
 /** The fields of package.json that hold dependencies. */

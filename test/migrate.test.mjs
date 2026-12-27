@@ -342,7 +342,7 @@ test("the move takes the tools out of dependencies too, and then the lockfile an
 });
 
 test("a tool the repo's code imports, or reads from node_modules, stays with its lockfile; the others go", () => {
-  for (const [file, code] of [["src/a.ts", 'import { check } from "@ramon-sg/skills-manager";\n'], ["test/a.mjs", 'const cli = join(root, "node_modules", "@ramon-sg", "skills-manager", "cli.js");\n']]) {
+  for (const [file, code] of [["src/a.ts", 'import { check } from "@ramon-sg/skills-manager";\n'], ["test/a.mjs", 'const cli = join(root, "node_modules", "@ramon-sg", "skills-manager", "cli.js");\n'], ["test/b.mjs", 'const cli = join(\n  "node_modules",\n  "@ramon-sg",\n  "skills-manager",\n);\n']]) {
     const repo = legacyRepo();
     repo.write(file, code);
 
