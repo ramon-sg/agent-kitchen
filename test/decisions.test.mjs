@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DECIDABLE, decide, off, readDecisions, undecided, writeDecisions } from "../dist/decisions.js";
 
-const step = (piece) => ({ piece, text: { kind: "guard-adjust" }, checked: true, downloads: [], run: async () => true });
+const step = (piece) => ({ piece, text: { kind: "guard-adjust", protect: [] }, checked: true, downloads: [], run: async () => true });
 const status = (name, installed, steps = []) => ({ name, summary: "", installed, state: "", steps });
 
 test("decide: installed pieces and chosen steps are wanted, offered but unchosen are not", () => {
@@ -67,9 +67,9 @@ test("writeDecisions keeps the other keys and adds the new decisions", () => {
 
 test("undecided and off", () => {
   assert.deepEqual(undecided(null), DECIDABLE);
-  assert.equal(DECIDABLE.length, 5);
+  assert.equal(DECIDABLE.length, 6);
   const saved = { pieces: { "issue-flow": true, skills: false }, raw: {}, warnings: [] };
   assert.deepEqual(off(saved), ["skills"]);
-  assert.deepEqual(undecided(saved), ["agent-cloud-kit", "claude-repo-guard", "agents-md"]);
+  assert.deepEqual(undecided(saved), ["agent-cloud-kit", "claude-repo-guard", "topics", "agents-md"]);
   assert.deepEqual(off(null), []);
 });

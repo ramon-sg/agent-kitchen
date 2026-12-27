@@ -296,6 +296,7 @@ export interface Catalog {
       sandbox: (command: string) => string;
       failed: (command: string) => string;
       explainsFlow: string;
+      protects: (paths: string) => string;
       integration: (branch: string) => string;
       weaker: (option: string) => string;
       optionsFine: string;
@@ -303,6 +304,8 @@ export interface Catalog {
       unknown: string;
       checkNotInstalled: string;
       checkWeaker: (config: string) => string;
+      checkUnmapped: (hooks: string) => string;
+      checkUnprotected: (config: string, paths: string) => string;
       checkOk: (version: string) => string;
       /** In runner mode, with its manifest but no entry in `.agents/runner.json`. */
       checkUnpinnedInRunner: string;
@@ -320,6 +323,25 @@ export interface Catalog {
       updateFailed: (catalog: string, command: string) => string;
       checkOk: string;
       checkFailed: (command: string) => string;
+    };
+    topics: {
+      summary: string;
+      upToDate: string;
+      /** The state of a repo with topics that lacks a part. */
+      missing: string;
+      /** `topics setup --dry-run` could not tell. */
+      unread: string;
+      /** Why the step failed: the repo does not have, by then, a version of the flow with `topics setup`. */
+      skipped: (version: string) => string;
+      silent: (command: string) => string;
+      checkNeedsFlow: (version: string) => string;
+      checkUnread: (command: string) => string;
+      checkMissing: (changes: string[]) => string;
+      /** The repo lacks the `topics` skill. */
+      noSkill: string;
+      checkNoHook: string;
+      checkNoCi: string;
+      checkLinter: (command: string) => string;
     };
     agentsMd: {
       summary: string;

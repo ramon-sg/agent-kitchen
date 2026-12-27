@@ -10,12 +10,18 @@
 //    .agents/flow.json if missing, and prints its --json with FAKE_FLOW_KEPT as kept; or
 //    prints FAKE_FLOW_APPLY_OUT instead, or FAKE_FLOW_APPLY_ERROR on stderr and exits 1.
 //    Before 0.3.0 it does not know apply.
+//    `topics setup` writes, if missing, docs/topics/README.md, .github/workflows/topics.yml and
+//    one line at the end of the repo's pre-push (core.hooksPath's if inside the repo and not
+//    husky's `_`, else .husky's), and prints its --json. Like the real one, `kept` names what it
+//    leaves alone: no pre-push, one that ends in exit or exec, and a topics.yml without the check. with --dry-run it writes nothing. FAKE_TOPICS_ERROR goes to stderr and exits 1;
+//    FAKE_TOPICS_OUT is printed instead.
 //  - agent-cloud-kit init writes .claude/cloud.json at its version.
 //  - claude-repo-guard, like the real one, installs with apply from 0.5.0 (and on main) and with
 //    install before; the other name fails as the real one does. It writes its manifest at the
 //    tag's version, or prints FAKE_GUARD_ERROR on stderr and exits 1; doctor --json prints
 //    FAKE_GUARD_DOCTOR.
-//  - skills-manager add --candidates prints FAKE_CANDIDATES; init writes a manifest; check
+//  - skills-manager add --candidates prints FAKE_CANDIDATES; init writes a manifest (and, if the
+//    pick has the topics skill, init and add lock it); check
 //    fails with FAKE_CHECK_FAIL; update takes one name, like the real one (which ignores the
 //    rest), and moves that skill in the lock to its catalog's ref, or to FAKE_UPDATE_TAG.
 //  - Like the real ones, issue-flow from 0.5.0 and claude-repo-guard from 0.7.0 refuse to run
@@ -40,6 +46,7 @@
 // Any npx call whose arguments contain FAKE_FAIL exits 1, saying so on stderr. A download
 // ahead of a step (`npx --package <spec>`) does nothing. Every other npx call prints
 // FAKE_SAY, if set, as a tool's own output would be.
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { effectiveRunner, readRunnerConfig, setTool, toolCommandText, writeRunnerConfig, writeScripts } from "@ramon-sg/runner";
@@ -189,6 +196,42 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
     pkg.devDependencies = { ...pkg.devDependencies, "@ramon-sg/issue-flow": version };
     writeJson(pkgFile, pkg);
   }
+  if (command === "topics" && rest[0] === "setup") {
+    if (process.env.FAKE_TOPICS_ERROR) {
+      process.stderr.write(`${process.env.FAKE_TOPICS_ERROR}\n`);
+      process.exit(1);
+    }
+    const dry = rest.includes("--dry-run");
+    const line = `bun x --bun @ramon-sg/issue-flow@${version} topics check --committed`;
+    const changes = [];
+    const kept = [];
+    const create = (path, text) => {
+      if (existsSync(join(cwd, path))) return;
+      changes.push(`${path}: created`);
+      if (dry) return;
+      mkdirSync(dirname(join(cwd, path)), { recursive: true });
+      writeFileSync(join(cwd, path), text);
+    };
+    // A line that runs the check and is not a comment, as the real one tells its own.
+    const ours = /^(?![ \t]*#).*@ramon-sg\/issue-flow@[^\s"']+.*\btopics check\b/m;
+    create("docs/topics/README.md", "# Topics\n");
+    const workflow = join(cwd, ".github", "workflows", "topics.yml");
+    if (existsSync(workflow) && !ours.test(readFileSync(workflow, "utf8"))) kept.push(".github/workflows/topics.yml: left as it is, it does not run the check");
+    create(".github/workflows/topics.yml", `      - run: ${line}\n`);
+    const configured = spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd, encoding: "utf8" }).stdout.trim();
+    const folder = configured === "" || configured.startsWith("/") || configured.startsWith("..") || configured === ".husky/_" ? ".husky" : configured;
+    const path = `${folder}/pre-push`;
+    const hook = join(cwd, path);
+    const text = existsSync(hook) ? readFileSync(hook, "utf8") : null;
+    const last = text?.split("\n").map((each) => each.trim()).filter((each) => each !== "" && !each.startsWith("#")).at(-1) ?? "";
+    if (text === null) kept.push("no pre-push hook");
+    else if (!ours.test(text) && /^(exit|exec)\b/.test(last)) kept.push(`${path}: ends with exit or exec; add the check before it`);
+    else if (!ours.test(text)) {
+      changes.push(`${path}: added the check`);
+      if (!dry) writeFileSync(hook, `${text}${line}\n`);
+    }
+    process.stdout.write(process.env.FAKE_TOPICS_OUT ?? `${JSON.stringify({ changes, kept, written: !dry && changes.length > 0 })}\n`);
+  }
   if (command === "doctor") {
     const said = process.env.FAKE_FLOW_DOCTOR ?? '[{"name":".agents/flow.json","ok":true,"detail":"valid"}]';
     // Like the real one, from 0.5.0 it speaks Spanish unless ISSUE_FLOW_LANG says en.
@@ -257,6 +300,7 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
   process.on("exit", (code) => {
     if (code === 0 && writes && atLeast(version, [1, 5, 0]) && existsSync(join(cwd, ".agents", "skills.json"))) pinTool(cwd, "@ramon-sg/skills-manager", version);
   });
+  if (writes && rest.join(" ").includes("/topics")) writeJson(join(cwd, ".agents", "skills.lock.json"), { lockVersion: 2, skills: { topics: {} } });
   if (rest.includes("--candidates")) process.stdout.write(process.env.FAKE_CANDIDATES ?? "[]");
   else if (command === "init") writeJson(join(cwd, ".agents", "skills.json"), { sources: [] });
   else if (command === "check" && process.env.FAKE_CHECK_FAIL) process.exit(1);

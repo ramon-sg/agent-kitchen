@@ -2,10 +2,10 @@
  * @file `agent-kitchen doctor`: whether each piece the repo has works, with the doctor of each
  * tool at the repo's own version: the version of skills-manager agent-kitchen needs, the
  * issue flow (and its skills at its tag),
- * `skills-manager check`, the version `.claude/cloud.json` pins, and claude-repo-guard. It
- * changes nothing. A piece the repo does not have, or a newer release, is only noted, and so is
+ * `skills-manager check`, the version `.claude/cloud.json` pins, claude-repo-guard, and, in a
+ * repo with topics, `issue-flow topics setup --dry-run`. It changes nothing. A piece the repo does not have, or a newer release, is only noted, and so is
  * a missing rule in AGENTS.md. A piece the repo decided against (`.agents/kitchen.json`) is
- * only noted, and its tool is not asked. It ends in a block with Kuro that says whether some
+ * only noted, and its tool is not asked (topics then says nothing at all). It ends in a block with Kuro that says whether some
  * check failed. A repo with `.agents/runner.json` also gets one line for its runner; one whose
  * runner.json cannot be used ends in the error block.
  */
@@ -20,6 +20,7 @@ import { issueFlowChecks, NAME as FLOW } from "../pieces/issue-flow.js";
 import { runnerChecks } from "../pieces/runner.js";
 import { NAME as SKILLS, skillsChecks } from "../pieces/skills.js";
 import { skillsManagerChecks } from "../pieces/skills-manager.js";
+import { NAME as TOPICS, topicsChecks } from "../pieces/topics.js";
 import { mainCheckout } from "../repo.js";
 import { repoMode } from "../tools.js";
 import { ui } from "../texts/index.js";
@@ -43,7 +44,7 @@ export async function doctor(cwd: string, out: Output): Promise<number> {
   /** The checks of a piece, or a note if the repo left it out. */
   const unless = (name: string, run: () => Promise<Check[]>): Promise<Check[]> =>
     saved?.pieces[name] === false ? Promise.resolve([{ name, status: "info", detail: ui.status.offByRepo }]) : run();
-  const checks = [...runnerChecks(root), ...(await Promise.all([skillsManagerChecks(root), unless(FLOW, () => issueFlowChecks(root)), unless(SKILLS, () => skillsChecks(root)), unless(CLOUD, () => cloudChecks(root)), unless(GUARD, () => guardChecks(root)), unless(AGENTS_MD, () => agentsMdChecks(root))])).flat()];
+  const checks = [...runnerChecks(root), ...(await Promise.all([skillsManagerChecks(root), unless(FLOW, () => issueFlowChecks(root)), unless(SKILLS, () => skillsChecks(root)), unless(CLOUD, () => cloudChecks(root)), unless(GUARD, () => guardChecks(root)), saved?.pieces[TOPICS] === false ? Promise.resolve([]) : topicsChecks(root), unless(AGENTS_MD, () => agentsMdChecks(root))])).flat()];
   const color = colorOn(out, "stdout");
   for (const check of checks) {
     const [mark, code] = MARKS[check.status];

@@ -36,7 +36,7 @@ function endLine(text: StepText, ok: boolean, ms: number): string {
  * @param out - Where to write.
  * @param options - Whether to print while it runs, how often, and the clock.
  * @returns The progress.
- * @example plainProgress(out, { ticks: true }).start({ kind: "guard-adjust" })
+ * @example plainProgress(out, { ticks: true }).start({ kind: "guard-adjust", protect: [] })
  */
 export function plainProgress(out: Output, options: { ticks: boolean; tickMs?: number; now?: () => number }): Progress {
   const now = options.now ?? Date.now;
