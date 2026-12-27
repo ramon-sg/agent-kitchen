@@ -336,15 +336,19 @@ async function setupCheck(root: string): Promise<Check> {
 }
 
 /**
- * The note that says how to register the checkout on this computer, if it is not.
+ * The note that says how to register the checkout on this computer, if it is not, or why the flow cannot tell.
  * @param root - The repo.
- * @returns The check, or nothing if it is registered, there is nothing to register or the flow cannot tell.
+ * @returns The check, or nothing if it is registered or there is nothing to register.
  */
 async function registerChecks(root: string): Promise<Check[]> {
   const version = pinnedFlow(root);
-  const pending = await unregistered(root, version);
-  if (version === null || pending === null) return [];
-  return [{ name: `${NAME}: register`, status: "info", detail: ui.pieces.topics.checkUnregistered(pending.was, registerText(root, version)) }];
+  if (!canRegister(root, version)) return [];
+  const said = ui.pieces.topics;
+  const command = registerText(root, version);
+  const { report, reason } = await register(root, version, ["--dry-run"], true);
+  if (report !== null && !isPending(report)) return [];
+  const detail = report === null ? said.notRegistered(reason, command) : said.checkUnregistered(report.was, command);
+  return [{ name: `${NAME}: register`, status: "info", detail }];
 }
 
 /**

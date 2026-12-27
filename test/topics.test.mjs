@@ -568,10 +568,11 @@ test("doctor notes a checkout that is not registered or moved, without failing n
   assert.equal(registered.status, fresh.status);
 });
 
-test("doctor says nothing when the register cannot tell, nor in a repo without topics", () => {
-  for (const env of [{ FAKE_REGISTER_ERROR: "no origin" }, { FAKE_REGISTER_OUT: "done\n" }]) {
-    assert.deepEqual(topicsLines(doctor(readyRepo(), { ...NINE, ...env }).out), ["✓ topics: al día"]);
-  }
+test("doctor notes why the register cannot tell, without failing, and asks nothing in a repo without topics", () => {
+  const broken = doctor(readyRepo(), { ...NINE, FAKE_REGISTER_ERROR: "board.json is broken" });
+  const [, note = ""] = topicsLines(broken.out);
+  assert.match(note, /^· topics: register.*board\.json is broken/);
+  assert.equal(broken.status, doctor(readyRepo(), NINE).status);
   const without = topicsRepo({ flow: "0.9.0" });
   doctor(without, NINE);
   assert.deepEqual(registers(without), []);
