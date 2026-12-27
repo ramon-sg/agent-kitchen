@@ -129,6 +129,11 @@ export const es: Catalog = {
       doing: `Agregando skills nuevas: ${list(names)}…`,
       done: `Skills nuevas agregadas: ${list(names)}`,
     }),
+    "skills-link": () => ({
+      menu: "Enlazar las skills en .claude/skills, donde Claude las busca",
+      doing: "Enlazando las skills en .claude/skills…",
+      done: "Skills enlazadas en .claude/skills",
+    }),
     "topics-setup": ({ version }) => ({
       menu: `Preparar los temas con issue-flow ${version}: docs/topics/, la CI y el hook de push`,
       doing: `Preparando los temas con issue-flow ${version}…`,
@@ -408,6 +413,10 @@ de --pr quedan siempre en español.`,
       updateFailed: (catalog, command) => `skills-manager no actualizó ${catalog}; corre '${command}' y luego agent-kitchen apply otra vez.`,
       checkOk: "skills-manager check pasa",
       checkFailed: (command) => `el disco, el lock y el manifiesto no coinciden: corre '${command}'`,
+      unlinked: ", sin enlazar para Claude",
+      linkedElsewhere: (path) => `${path} no es una carpeta ni apunta a las skills del repo: no se tocó, y puede que Claude no las vea`,
+      linkFailed: (path, reason) => `no se pudieron enlazar las skills en ${path}: ${reason}`,
+      checkUnlinked: (path) => `faltan skills en ${path}, donde Claude las busca: corre agent-kitchen apply`,
     },
     topics: {
       summary: "temas: docs/topics/, su chequeo en la CI y antes del push",

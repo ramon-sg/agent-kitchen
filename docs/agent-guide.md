@@ -28,9 +28,10 @@ Referencia para un agente que trabaja en un repo preparado con `agent-kitchen`. 
 | `.agents/skills.json` | `skills-manager` | Manifest: qué skills se quieren y de dónde (`catalog`, `plugin`, `repo`, `local`), con el `ref` de cada catálogo |
 | `.agents/skills.lock.json` | `skills-manager` | Lock: tag, commit, hash y archivos editables de cada skill. No se edita a mano |
 | `.agents/skills/<nombre>/` | `skills-manager` | Las skills copiadas. Se commitean |
+| `.claude/skills` | `agent-kitchen` (pieza `skills`) | Enlace a `.agents/skills`, donde Claude busca las skills. En un repo con skills propias ahí, un enlace por cada una que falte |
 | `.claude/settings.json` | `issue-flow apply` (`init` antes de 0.3.0), `agent-cloud-kit init`, `claude-repo-guard apply`, `skills-manager` | Hooks `SessionStart`, `WorktreeCreate`, `WorktreeRemove`; sandbox; dominios permitidos; `enabledPlugins` en `false` para plugins copiados |
 | `.claude/cloud.json` | `agent-cloud-kit init`, editable | La versión exacta de `agent-cloud-kit` (solo en modo viejo; en modo runner va en `.agents/runner.json` y `agent-kitchen` quita `version` en la migración, sin borrar el archivo), herramientas, paquetes apt y pasos de setup de la nube |
-| `.agents/skills/cloud-ready/` | `agent-cloud-kit init` | La skill `cloud-ready`, copiada; `.claude/skills/cloud-ready` apunta a ella. `agent-kitchen apply` la deja en la versión de `.claude/cloud.json` |
+| `.agents/skills/cloud-ready/` | `agent-cloud-kit init` | La skill `cloud-ready`, copiada; Claude la ve por `.claude/skills`. `agent-kitchen apply` la deja en la versión de `.claude/cloud.json` |
 | `docs/agent-cloud.md` | `agent-cloud-kit prepare` | Cómo está preparado el repo para la nube de Claude |
 | `.claude/cloud-notes.md` | `agent-cloud-kit prepare` | Notas de lo que la nube necesita del repo |
 | `.claude/repo-guard.config.json` | `agent-kitchen` y el usuario | Opciones del guard; tras editarlo se vuelve a correr `apply` |

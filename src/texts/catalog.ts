@@ -323,6 +323,10 @@ export interface Catalog {
       updateFailed: (catalog: string, command: string) => string;
       checkOk: string;
       checkFailed: (command: string) => string;
+      unlinked: string;
+      linkedElsewhere: (path: string) => string;
+      linkFailed: (path: string, reason: string) => string;
+      checkUnlinked: (path: string) => string;
     };
     topics: {
       summary: string;

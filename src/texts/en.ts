@@ -129,6 +129,11 @@ export const en: Catalog = {
       doing: `Adding new skills: ${list(names)}…`,
       done: `New skills added: ${list(names)}`,
     }),
+    "skills-link": () => ({
+      menu: "Link the skills in .claude/skills, where Claude looks for them",
+      doing: "Linking the skills in .claude/skills…",
+      done: "Skills linked in .claude/skills",
+    }),
     "topics-setup": ({ version }) => ({
       menu: `Set up topics with issue-flow ${version}: docs/topics/, the CI and the push hook`,
       doing: `Setting up topics with issue-flow ${version}…`,
@@ -408,6 +413,10 @@ and the PR of --pr are always in Spanish.`,
       updateFailed: (catalog, command) => `skills-manager did not update ${catalog}; run '${command}' and then agent-kitchen apply again.`,
       checkOk: "skills-manager check passes",
       checkFailed: (command) => `the disk, the lock and the manifest do not match: run '${command}'`,
+      unlinked: ", not linked for Claude",
+      linkedElsewhere: (path) => `${path} is not a folder and does not lead to the repo's skills: it was left alone, and Claude may not see them`,
+      linkFailed: (path, reason) => `the skills could not be linked in ${path}: ${reason}`,
+      checkUnlinked: (path) => `skills missing in ${path}, where Claude looks for them: run agent-kitchen apply`,
     },
     topics: {
       summary: "topics: docs/topics/, their check in CI and before a push",
