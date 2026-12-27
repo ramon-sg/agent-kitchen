@@ -7,6 +7,7 @@ Esta guía explica, en simple, las herramientas que `agent-kitchen` instala en u
 - **Un comando lo instala todo:** `bun x agent-kitchen apply` (o `npx agent-kitchen apply` con Node) muestra qué tiene el repo, qué falta y qué está atrasado, y lo deja al día.
 - **Cada issue tiene su rama, su carpeta y su PR:** `issue-flow` los crea al empezar y los borra cuando se mergea.
 - **Las skills le enseñan al agente cada paso:** crear una issue, empezarla, planificar, auditar, responder la revisión y mergear.
+- **El trabajo grande se parte en temas:** en un repo con `issue-flow` 0.8.0 o superior, `agent-kitchen` ofrece preparar `docs/topics/`, con su chequeo en la CI y antes del push.
 - **Las barandas dejan trabajar al agente sin preguntar:** `claude-repo-guard` le permite escribir solo dentro de su carpeta.
 - **Lo mismo funciona en la nube:** `agent-cloud-kit` prepara las sesiones de Claude en claude.ai con las herramientas del repo.
 - **El agente usa la versión instalada de cada biblioteca:** una línea en `AGENTS.md` le pide mirarla antes de escribir código. Solo se escribe si el repo tiene dependencias propias.

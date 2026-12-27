@@ -6,14 +6,14 @@
  * In a terminal, without either, it asks; with `--yes` or without a terminal, or without an
  * origin, it works here. Here it warns if the checkout has changes or is behind its upstream.
  * Then it looks at each piece (the move of a legacy repo to `.agents/runner.json`, the version
- * of skills-manager, the issue flow, agent-cloud-kit, claude-repo-guard, the skills, the rule in
- * AGENTS.md) with
+ * of skills-manager, the issue flow, agent-cloud-kit, claude-repo-guard, the skills, topics, the
+ * rule in AGENTS.md) with
  * every lookup at once, shows what the repo has, and offers the steps that install what is
  * missing or update what is behind. In a terminal it asks first, all in one go: everything
  * suggested, or pick the steps and the skills; whether to replace the repo's own skills.
  * While the person answers, the tools download. Then the steps run in order (skills-manager
- * first, since the flow moves its skills with it; the skills last, since they follow the
- * flow's version), one line each, with the
+ * first, since the flow moves its skills with it; the skills and topics after the flow, since
+ * they follow its version), one line each, with the
  * tools' output only when one fails; one that fails does not stop the rest. With `--yes`
  * it does what is suggested without asking (and keeps the repo's own skills); without a
  * terminal it only shows the steps. Here, it installs at the end if the steps changed
@@ -42,6 +42,7 @@ import { guardStatus, NAME as GUARD } from "../pieces/guard.js";
 import { issueFlowStatus, NAME as FLOW } from "../pieces/issue-flow.js";
 import { keepOwn, NAME as SKILLS, ownInPick, skillsStatus } from "../pieces/skills.js";
 import { agentsMdStatus, NAME as AGENTS_MD } from "../pieces/agents-md.js";
+import { NAME as TOPICS, topicsStatus } from "../pieces/topics.js";
 import { NAME as SKILLS_MANAGER, skillsManagerStatus } from "../pieces/skills-manager.js";
 import { MOVED_PIECES, NAME as RUNNER, runnerStatus } from "../pieces/runner.js";
 import { dependencyEntries, dependencyVersion, mainCheckout, ownDependencies, packageManager, packageText, readJson } from "../repo.js";
@@ -74,12 +75,12 @@ const RUNNER_CHANGES = ["runner-change", "runner-rewrite"];
 const RUNNER_STEPS = ["runner-migrate", ...RUNNER_CHANGES];
 
 /** Every piece, in the order its steps run: the move to runner.json first, so the rest run after it. */
-const PIECES = [RUNNER, SKILLS_MANAGER, FLOW, CLOUD, GUARD, SKILLS, AGENTS_MD];
+const PIECES = [RUNNER, SKILLS_MANAGER, FLOW, CLOUD, GUARD, SKILLS, TOPICS, AGENTS_MD];
 
 /**
  * The names `--skip` takes.
  * @returns The pieces' names.
- * @example pieceNames() // ["runner", "skills-manager", "issue-flow", "agent-cloud-kit", "claude-repo-guard", "skills", "agents-md"]
+ * @example pieceNames() // ["runner", "skills-manager", "issue-flow", "agent-cloud-kit", "claude-repo-guard", "skills", "topics", "agents-md"]
  */
 export function pieceNames(): string[] {
   return [...PIECES];
@@ -88,7 +89,8 @@ export function pieceNames(): string[] {
 /**
  * Each piece's status, with every lookup at once. skills-manager, the guard's step and the
  * rule in AGENTS.md depend on whether the flow is about to be installed (it writes
- * package.json), so they wait for the flow's status. While the move to runner.json is offered,
+ * package.json), so they wait for the flow's status, as topics does for the version the flow
+ * ends at. While the move to runner.json is offered,
  * the tools it moves offer no step of their own: it takes each one to its latest.
  * @param root - The repo.
  * @param skip - The pieces left out.
@@ -102,9 +104,12 @@ async function statusesOf(root: string, skip: string[], runnerOption?: Runner): 
   const cloud = skip.includes(CLOUD) ? null : cloudStatus(root);
   const skills = skip.includes(SKILLS) ? null : skillsStatus(root, !skip.includes(FLOW));
   const guard = skip.includes(GUARD) ? null : flowComing.then((coming) => guardStatus(root, coming));
+  // The version the flow ends this run at, if it installs or updates it.
+  const flowTarget = (flow ?? Promise.resolve(null)).then((status) => status?.steps.flatMap(({ text }) => (text.kind === "flow-install" ? [text.version] : text.kind === "flow-update" ? [text.to] : []))[0] ?? null);
+  const topics = skip.includes(TOPICS) ? null : flowTarget.then((coming) => topicsStatus(root, coming));
   const agentsMd = skip.includes(AGENTS_MD) ? null : flowComing.then((coming) => agentsMdStatus(root, coming));
   const runner = skip.includes(RUNNER) ? null : runnerStatus(root, skip, runnerOption);
-  const [moving, ...rest] = await Promise.all([runner, skillsManager, flow, cloud, guard, skills, agentsMd]);
+  const [moving, ...rest] = await Promise.all([runner, skillsManager, flow, cloud, guard, skills, topics, agentsMd]);
   // In runner mode, finishing a move cut short runs last, after the tools it left without an entry; a change of runner runs first, so the other steps already use the new one.
   const changing = moving?.steps.some((step) => step.text.kind === "runner-change" || step.text.kind === "runner-rewrite") === true;
   const statuses = (moving?.installed === true && !changing ? [...rest, moving] : [moving, ...rest]).flatMap((status) => status ?? []);
@@ -503,7 +508,8 @@ async function applyIn(work: Workplace, options: SyncOptions, out: Output): Prom
     const state = statuses.find((status) => status.name === RUNNER)?.state;
     warn(out, ui.runnerIgnored(skip.includes(RUNNER) ? ui.runnerIgnoredSkipped : (state ?? ui.runnerIgnoredNone)));
   }
-  printStatus(statuses, off(saved).filter((name) => !options.skip.includes(name)), out);
+  // A repo that said no to topics sees nothing of them.
+  printStatus(statuses, off(saved).filter((name) => name !== TOPICS && !options.skip.includes(name)), out);
   // The end of a move cut short runs last, after the steps that pin what it waits for.
   const all = statuses.flatMap((status) => status.steps);
   const steps = [...all.filter((step) => step.text.kind !== "runner-finish"), ...all.filter((step) => step.text.kind === "runner-finish")];

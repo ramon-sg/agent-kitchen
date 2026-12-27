@@ -129,6 +129,11 @@ export const es: Catalog = {
       doing: `Agregando skills nuevas: ${list(names)}…`,
       done: `Skills nuevas agregadas: ${list(names)}`,
     }),
+    "topics-setup": ({ version }) => ({
+      menu: `Preparar los temas con issue-flow ${version}: docs/topics/, la CI y el hook de push`,
+      doing: `Preparando los temas con issue-flow ${version}…`,
+      done: `Temas preparados con issue-flow ${version}`,
+    }),
     "agents-md": ({ rule, claudeImport }) => {
       const files = [...(rule ? ["AGENTS.md"] : []), ...(claudeImport ? ["CLAUDE.md"] : [])].join(", ");
       if (!rule)
@@ -395,6 +400,20 @@ de --pr quedan siempre en español.`,
       updateFailed: (catalog, command) => `skills-manager no actualizó ${catalog}; corre '${command}' y luego agent-kitchen apply otra vez.`,
       checkOk: "skills-manager check pasa",
       checkFailed: (command) => `el disco, el lock y el manifiesto no coinciden: corre '${command}'`,
+    },
+    topics: {
+      summary: "temas: docs/topics/, su chequeo en la CI y antes del push",
+      upToDate: "al día",
+      missing: "falta una parte",
+      unread: "no se pudo revisar",
+      skipped: (version) => `no se preparó: el repo no tiene issue-flow ${version} o superior`,
+      silent: (command) => `issue-flow topics setup no dijo qué hizo; corre '${command}'.`,
+      checkNeedsFlow: (version) => `piden issue-flow ${version} o superior en .agents/runner.json: corre agent-kitchen apply`,
+      checkUnread: (command) => `no se pudo revisar; corre '${command}'`,
+      checkMissing: (changes) => `falta: ${list(changes)}; corre agent-kitchen apply`,
+      checkNoHook: "ningún hook de push corre topics check",
+      checkNoCi: "ningún workflow corre topics check",
+      checkLinter: (command) => `para que el linter vea los atajos sin explicar, corre '${command}' y súmalo a su configuración`,
     },
     agentsMd: {
       summary: "regla de versiones instaladas en AGENTS.md",

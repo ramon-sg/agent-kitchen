@@ -10,6 +10,10 @@
 //    .agents/flow.json if missing, and prints its --json with FAKE_FLOW_KEPT as kept; or
 //    prints FAKE_FLOW_APPLY_OUT instead, or FAKE_FLOW_APPLY_ERROR on stderr and exits 1.
 //    Before 0.3.0 it does not know apply.
+//    `topics setup` writes, if missing, docs/topics/README.md, .github/workflows/topics.yml and
+//    one line at the end of an existing .husky/pre-push (without it, `kept` says so), and prints
+//    its --json; with --dry-run it writes nothing. FAKE_TOPICS_ERROR goes to stderr and exits 1;
+//    FAKE_TOPICS_OUT is printed instead.
 //  - agent-cloud-kit init writes .claude/cloud.json at its version.
 //  - claude-repo-guard, like the real one, installs with apply from 0.5.0 (and on main) and with
 //    install before; the other name fails as the real one does. It writes its manifest at the
@@ -188,6 +192,32 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
   if (command === "upgrade") {
     pkg.devDependencies = { ...pkg.devDependencies, "@ramon-sg/issue-flow": version };
     writeJson(pkgFile, pkg);
+  }
+  if (command === "topics" && rest[0] === "setup") {
+    if (process.env.FAKE_TOPICS_ERROR) {
+      process.stderr.write(`${process.env.FAKE_TOPICS_ERROR}\n`);
+      process.exit(1);
+    }
+    const dry = rest.includes("--dry-run");
+    const line = `bun x --bun @ramon-sg/issue-flow@${version} topics check --committed`;
+    const changes = [];
+    const kept = [];
+    const create = (path, text) => {
+      if (existsSync(join(cwd, path))) return;
+      changes.push(`${path}: created`);
+      if (dry) return;
+      mkdirSync(dirname(join(cwd, path)), { recursive: true });
+      writeFileSync(join(cwd, path), text);
+    };
+    create("docs/topics/README.md", "# Topics\n");
+    create(".github/workflows/topics.yml", `      - run: ${line}\n`);
+    const hook = join(cwd, ".husky", "pre-push");
+    if (!existsSync(hook)) kept.push("no pre-push hook");
+    else if (!readFileSync(hook, "utf8").includes("topics check")) {
+      changes.push(".husky/pre-push: added the check");
+      if (!dry) writeFileSync(hook, `${readFileSync(hook, "utf8")}${line}\n`);
+    }
+    process.stdout.write(process.env.FAKE_TOPICS_OUT ?? `${JSON.stringify({ changes, kept, written: !dry && changes.length > 0 })}\n`);
   }
   if (command === "doctor") {
     const said = process.env.FAKE_FLOW_DOCTOR ?? '[{"name":".agents/flow.json","ok":true,"detail":"valid"}]';

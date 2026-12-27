@@ -67,9 +67,9 @@ test("writeDecisions keeps the other keys and adds the new decisions", () => {
 
 test("undecided and off", () => {
   assert.deepEqual(undecided(null), DECIDABLE);
-  assert.equal(DECIDABLE.length, 5);
+  assert.equal(DECIDABLE.length, 6);
   const saved = { pieces: { "issue-flow": true, skills: false }, raw: {}, warnings: [] };
   assert.deepEqual(off(saved), ["skills"]);
-  assert.deepEqual(undecided(saved), ["agent-cloud-kit", "claude-repo-guard", "agents-md"]);
+  assert.deepEqual(undecided(saved), ["agent-cloud-kit", "claude-repo-guard", "topics", "agents-md"]);
   assert.deepEqual(off(null), []);
 });

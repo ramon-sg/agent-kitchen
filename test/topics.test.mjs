@@ -1,0 +1,271 @@
+// Tests of the `topics` piece: apply offers `issue-flow topics setup` to a repo in runner mode
+// whose issue flow is 0.8.0 or later by the end of the run, and doctor checks a repo that has
+// docs/topics/.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { makeRepo, NPM } from "./helpers.mjs";
+
+const FLOW = "@ramon-sg/issue-flow";
+const LINE = `bun x --bun ${FLOW}@0.8.0 topics check --committed\n`;
+
+// The npm latest, with the flow at a version.
+const npm = (version = "0.8.0") => JSON.stringify({ ...NPM, [FLOW]: version, "@ramon-sg/github-rest": "0.7.0" });
+
+// Every piece but the flow and the topics.
+const ONLY = ["--skip", "runner,skills-manager,agent-cloud-kit,claude-repo-guard,skills,agents-md"];
+
+// A repo in runner mode with the flow at a version (null: without it).
+function topicsRepo({ flow = "0.8.0", topics = false } = {}) {
+  const repo = makeRepo();
+  repo.write(".agents/runner.json", { runner: "bun", tools: flow === null ? {} : { [FLOW]: flow, "@ramon-sg/github-rest": "0.7.0" } });
+  if (flow !== null) repo.write(".agents/flow.json", {});
+  if (topics) repo.write("docs/topics/README.md", "# Topics\n");
+  return repo;
+}
+
+// The `topics setup` calls of the last run, as text.
+const setups = (repo) => repo.calls().map((args) => args.join(" ")).filter((call) => call.includes("topics setup"));
+
+const apply = (repo, args = ["--yes", ...ONLY], env = {}) => repo.cli(["apply", ...args], { env: { FAKE_NPM: npm(), ...env } });
+const doctor = (repo, env = {}) => repo.cli(["doctor"], { env: { FAKE_NPM: npm(), ...env } });
+// doctor's lines about the topics.
+const topicsLines = (out) => out.split("\n").filter((line) => /^. topics/.test(line));
+
+test("apply runs topics setup with the repo's runner and version, and notes what it wrote and kept", () => {
+  const repo = topicsRepo();
+
+  const r = apply(repo);
+
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  assert.deepEqual(setups(repo), [`${FLOW}@0.8.0 topics setup --json`]);
+  assert.match(r.out, /✓ Temas preparados con issue-flow 0\.8\.0/);
+  assert.match(r.out, /· docs\/topics\/README\.md: created/);
+  assert.match(r.out, /· no pre-push hook/);
+  assert.ok(existsSync(join(repo.main, "docs/topics/README.md")));
+});
+
+test("a second apply offers nothing: it only asks setup what it would change", () => {
+  const repo = topicsRepo();
+  apply(repo);
+
+  const r = apply(repo);
+
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(setups(repo), [`${FLOW}@0.8.0 topics setup --dry-run --json`]);
+  assert.match(r.out, /topics\s+al día/);
+});
+
+test("a repo with docs/topics and something left is offered the step", () => {
+  const repo = topicsRepo({ topics: true });
+
+  const r = apply(repo);
+
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(setups(repo), [`${FLOW}@0.8.0 topics setup --dry-run --json`, `${FLOW}@0.8.0 topics setup --json`]);
+  assert.match(r.out, /topics\s+falta una parte/);
+});
+
+test("when setup cannot say what is left, the piece is shown and not offered", () => {
+  const repo = topicsRepo({ topics: true });
+
+  const r = apply(repo, undefined, { FAKE_TOPICS_ERROR: "boom" });
+
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /topics\s+no se pudo revisar/);
+  assert.deepEqual(setups(repo), [`${FLOW}@0.8.0 topics setup --dry-run --json`]);
+});
+
+test("it is offered in the run that installs or updates issue-flow to 0.8.0, and runs after it", () => {
+  for (const flow of [null, "0.7.0"]) {
+    const repo = topicsRepo({ flow });
+
+    const r = apply(repo);
+
+    assert.equal(r.status, 0, `${flow}: ${r.out}\n${r.err}`);
+    const calls = repo.calls().map((args) => args.join(" "));
+    const applied = calls.indexOf(`${FLOW}@0.8.0 apply --yes --json`);
+    assert.ok(applied >= 0 && calls.indexOf(`${FLOW}@0.8.0 topics setup --json`) > applied, `${flow}: ${calls}`);
+  }
+});
+
+test("if issue-flow's update fails, the step says it prepared nothing", () => {
+  const repo = topicsRepo({ flow: "0.7.0" });
+
+  const r = apply(repo, undefined, { FAKE_FLOW_APPLY_ERROR: "nope" });
+
+  assert.equal(r.status, 1);
+  assert.match(r.out, /· no se preparó: el repo no tiene issue-flow 0\.8\.0 o superior/);
+  assert.deepEqual(setups(repo), []);
+});
+
+test("it is not offered when issue-flow would end below 0.8.0, nor in a legacy repo", () => {
+  const old = topicsRepo({ flow: "0.7.0" });
+  const held = topicsRepo({ flow: "0.7.0", topics: true });
+  const legacy = makeRepo();
+  const runs = [
+    [old, apply(old, undefined, { FAKE_NPM: npm("0.7.0") })],
+    [held, apply(held, ["--yes", "--skip", `issue-flow,${ONLY[1]}`])],
+    [legacy, apply(legacy)],
+  ];
+  for (const [repo, r] of runs) {
+    assert.equal(r.status, 0, r.err);
+    assert.doesNotMatch(r.out, /topics|[Tt]emas/);
+    assert.deepEqual(setups(repo), []);
+  }
+});
+
+test("its step goes after issue-flow and the skills, and before the AGENTS.md rule", () => {
+  const repo = topicsRepo({ flow: null });
+  repo.write("package.json", { dependencies: { react: "19.0.0" } });
+
+  const r = apply(repo, ["--dry-run", "--skip", "runner,skills-manager,agent-cloud-kit,claude-repo-guard"]);
+
+  assert.equal(r.status, 0, r.err);
+  const steps = r.out.split("\n").filter((line) => line.startsWith("  [x]"));
+  assert.deepEqual(steps.map((step) => /Instalar issue-flow|skills|temas|AGENTS/.exec(step)?.[0]), ["Instalar issue-flow", "skills", "temas", "AGENTS"]);
+  assert.deepEqual(setups(repo), []);
+  assert.ok(!existsSync(join(repo.main, "docs/topics")));
+});
+
+test("a repo that already has the kit sees it once as new, and --yes leaves it out and says so", () => {
+  const repo = topicsRepo();
+  repo.write(".agents/kitchen.json", { pieces: { "issue-flow": true } });
+
+  const shown = apply(repo, ["--dry-run", ...ONLY]);
+  const r = apply(repo);
+
+  assert.match(shown.out, /topics\s+no instalado \(nueva\)/);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /Pieza nueva sin decisión: topics\./);
+  assert.deepEqual(setups(repo), []);
+  assert.deepEqual(repo.read(".agents/kitchen.json"), { pieces: { "issue-flow": true } });
+});
+
+test("a repo that said no sees nothing of it in apply or doctor", () => {
+  const repo = topicsRepo({ topics: true });
+  repo.write(".agents/kitchen.json", { pieces: { "issue-flow": true, topics: false } });
+  repo.write("package.json", { devDependencies: { oxlint: "1.0.0" } });
+
+  const applied = apply(repo);
+  assert.equal(applied.status, 0, applied.err);
+  assert.doesNotMatch(applied.out, /topics|[Tt]emas/);
+  assert.deepEqual(setups(repo), []);
+
+  const checked = doctor(repo);
+  assert.deepEqual(topicsLines(checked.out), []);
+  assert.deepEqual(setups(repo), []);
+});
+
+test("a setup that fails, or says nothing readable, fails its step with how to retry", () => {
+  for (const env of [{ FAKE_TOPICS_ERROR: "cannot write" }, { FAKE_TOPICS_OUT: "done\n" }]) {
+    const repo = topicsRepo();
+
+    const r = apply(repo, undefined, env);
+
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /✗ Falló: Preparar los temas/);
+    assert.match(r.err, /issue-flow topics setup .*'bun x --bun @ramon-sg\/issue-flow@0\.8\.0 topics setup'/);
+  }
+});
+
+test("in English the step and the state are in English", () => {
+  const repo = topicsRepo();
+
+  const r = apply(repo, ["--yes", "--lang", "en", ...ONLY]);
+
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /✓ Topics set up with issue-flow 0\.8\.0/);
+});
+
+test("doctor says nothing of a repo without topics, nor runs setup", () => {
+  const repo = topicsRepo();
+  repo.write("package.json", { devDependencies: { oxlint: "1.0.0" } });
+
+  const r = doctor(repo);
+
+  assert.deepEqual(topicsLines(r.out), []);
+  assert.deepEqual(setups(repo), []);
+});
+
+test("doctor fails while setup still has changes, and passes with none", () => {
+  const repo = topicsRepo({ topics: true });
+  repo.write(".husky/pre-push", "npm test\n");
+
+  const before = doctor(repo);
+  assert.equal(before.status, 1);
+  assert.match(before.out, /✗ topics: falta: \.github\/workflows\/topics\.yml: created, \.husky\/pre-push: added the check; corre agent-kitchen apply/);
+  assert.deepEqual(setups(repo), [`${FLOW}@0.8.0 topics setup --dry-run --json`]);
+
+  repo.write(".husky/pre-push", `npm test\n${LINE}`);
+  repo.write(".github/workflows/ci.yml", `      - run: ${LINE}`);
+  repo.write(".github/workflows/topics.yml", "name: other\n");
+  const after = doctor(repo);
+  assert.deepEqual(topicsLines(after.out), ["✓ topics: al día"]);
+});
+
+test("doctor only notes a missing hook or CI, reading the files", () => {
+  const repo = topicsRepo({ topics: true });
+  repo.write(".github/workflows/topics.yml", "name: someone else's\n");
+
+  const r = doctor(repo, { FAKE_TOPICS_OUT: '{"changes":[],"kept":[],"written":false}' });
+
+  assert.match(r.out, /· topics: hook: ningún hook de push corre topics check/);
+  assert.match(r.out, /· topics: CI: ningún workflow corre topics check/);
+  assert.doesNotMatch(r.out, /✗ topics/);
+});
+
+test("doctor looks for the hook in core.hooksPath, not in a .husky left behind", () => {
+  const repo = topicsRepo({ topics: true });
+  repo.git("config", "core.hooksPath", ".githooks");
+  repo.write(".husky/pre-push", LINE);
+  const quiet = { FAKE_TOPICS_OUT: '{"changes":[],"kept":[],"written":false}' };
+  assert.match(doctor(repo, quiet).out, /· topics: hook:/);
+
+  repo.write(".githooks/pre-push", LINE);
+  assert.doesNotMatch(doctor(repo, quiet).out, /· topics: hook:/);
+
+  repo.git("config", "core.hooksPath", ".husky/_");
+  assert.doesNotMatch(doctor(repo, quiet).out, /· topics: hook:/);
+});
+
+test("doctor fails when setup cannot say what is left", () => {
+  const repo = topicsRepo({ topics: true });
+
+  const r = doctor(repo, { FAKE_TOPICS_ERROR: "boom" });
+
+  assert.equal(r.status, 1);
+  assert.match(r.out, /✗ topics: no se pudo revisar; corre 'bun x --bun @ramon-sg\/issue-flow@0\.8\.0 topics setup --dry-run'/);
+});
+
+test("doctor only notes topics whose issue-flow cannot check them", () => {
+  const repo = topicsRepo({ flow: "0.7.0", topics: true });
+
+  const r = doctor(repo);
+
+  assert.match(r.out, /· topics: piden issue-flow 0\.8\.0 o superior/);
+  assert.deepEqual(setups(repo), []);
+});
+
+test("doctor notes how to add the lint rules to a repo with Oxlint or ESLint, and touches no config", () => {
+  const cases = [
+    [{ devDependencies: { oxlint: "1.0.0" } }, "package-lock.json", /· topics: linter: .*'npm install -D @ramon-sg\/eslint-plugin'/],
+    [{ devDependencies: { eslint: "9.0.0" }, packageManager: "pnpm@10.0.0" }, null, /'pnpm add -D @ramon-sg\/eslint-plugin'/],
+    [{ dependencies: { eslint: "9.0.0" } }, "bun.lock", /'bun add -d @ramon-sg\/eslint-plugin'/],
+    [{ devDependencies: { eslint: "9.0.0", "@ramon-sg/eslint-plugin": "1.0.0" } }, null, null],
+    [{ devDependencies: { typescript: "5.0.0" } }, null, null],
+  ];
+  for (const [pkg, lockfile, expected] of cases) {
+    const repo = topicsRepo({ topics: true });
+    repo.write("package.json", pkg);
+    repo.write(".oxlintrc.json", "{}\n");
+    if (lockfile !== null) repo.write(lockfile, "lock\n");
+
+    const r = doctor(repo);
+
+    if (expected === null) assert.doesNotMatch(r.out, /topics: linter/);
+    else assert.match(r.out, expected);
+    assert.equal(readFileSync(join(repo.main, ".oxlintrc.json"), "utf8"), "{}\n");
+  }
+});

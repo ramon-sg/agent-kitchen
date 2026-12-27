@@ -321,6 +321,23 @@ export interface Catalog {
       checkOk: string;
       checkFailed: (command: string) => string;
     };
+    topics: {
+      summary: string;
+      upToDate: string;
+      /** The state of a repo with topics that lacks a part. */
+      missing: string;
+      /** `topics setup --dry-run` could not tell. */
+      unread: string;
+      /** The step left out at run time: the repo does not have the flow's version with `topics setup`. */
+      skipped: (version: string) => string;
+      silent: (command: string) => string;
+      checkNeedsFlow: (version: string) => string;
+      checkUnread: (command: string) => string;
+      checkMissing: (changes: string[]) => string;
+      checkNoHook: string;
+      checkNoCi: string;
+      checkLinter: (command: string) => string;
+    };
     agentsMd: {
       summary: string;
       upToDate: string;

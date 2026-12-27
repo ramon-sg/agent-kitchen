@@ -34,6 +34,7 @@ const SAMPLES = [
   { kind: "skills-install", count: 6, catalogs: ["ramon-sg/issue-flow", "ramon-sg/agent-skills"] },
   { kind: "skills-update", catalog: "ramon-sg/agent-skills", from: "v0.1.0", to: "0.2.0", names: ["code-audit"] },
   { kind: "skills-add", names: ["planning"] },
+  { kind: "topics-setup", version: "0.8.0" },
   { kind: "agents-md", rule: true, claudeImport: true },
   { kind: "install-deps", manager: "npm" },
 ];
