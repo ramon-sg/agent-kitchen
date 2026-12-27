@@ -20,7 +20,8 @@
 //    install before; the other name fails as the real one does. It writes its manifest at the
 //    tag's version, or prints FAKE_GUARD_ERROR on stderr and exits 1; doctor --json prints
 //    FAKE_GUARD_DOCTOR.
-//  - skills-manager add --candidates prints FAKE_CANDIDATES; init writes a manifest; check
+//  - skills-manager add --candidates prints FAKE_CANDIDATES; init writes a manifest (and, if the
+//    pick has the topics skill, init and add lock it); check
 //    fails with FAKE_CHECK_FAIL; update takes one name, like the real one (which ignores the
 //    rest), and moves that skill in the lock to its catalog's ref, or to FAKE_UPDATE_TAG.
 //  - Like the real ones, issue-flow from 0.5.0 and claude-repo-guard from 0.7.0 refuse to run
@@ -299,6 +300,7 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
   process.on("exit", (code) => {
     if (code === 0 && writes && atLeast(version, [1, 5, 0]) && existsSync(join(cwd, ".agents", "skills.json"))) pinTool(cwd, "@ramon-sg/skills-manager", version);
   });
+  if (writes && rest.join(" ").includes("/topics")) writeJson(join(cwd, ".agents", "skills.lock.json"), { lockVersion: 2, skills: { topics: {} } });
   if (rest.includes("--candidates")) process.stdout.write(process.env.FAKE_CANDIDATES ?? "[]");
   else if (command === "init") writeJson(join(cwd, ".agents", "skills.json"), { sources: [] });
   else if (command === "check" && process.env.FAKE_CHECK_FAIL) process.exit(1);

@@ -7,7 +7,7 @@
  */
 import { isObject, readJson, writeJson } from "./repo.js";
 import { ui } from "./texts/index.js";
-import type { PieceStatus, Step } from "./piece.js";
+import { DECISIONS, type PieceStatus, type Step } from "./piece.js";
 import { NAME as AGENTS_MD } from "./pieces/agents-md.js";
 import { NAME as CLOUD } from "./pieces/cloud.js";
 import { NAME as GUARD } from "./pieces/guard.js";
@@ -15,8 +15,7 @@ import { NAME as ISSUE_FLOW } from "./pieces/issue-flow.js";
 import { NAME as SKILLS } from "./pieces/skills.js";
 import { NAME as TOPICS } from "./pieces/topics.js";
 
-/** The file with the decisions, relative to the repo. */
-export const DECISIONS = ".agents/kitchen.json";
+export { DECISIONS };
 
 /** The pieces a repo can decide on, in the order sync runs them. */
 export const DECIDABLE: string[] = [ISSUE_FLOW, CLOUD, GUARD, SKILLS, TOPICS, AGENTS_MD];

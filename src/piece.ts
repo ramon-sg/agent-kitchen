@@ -28,6 +28,9 @@ export const SKILLS_MANIFEST = ".agents/skills.json";
 /** Where `skills-manager` keeps the repo's skills lock. */
 export const SKILLS_LOCK = ".agents/skills.lock.json";
 
+/** What the repo wants of each piece (see decisions.ts). */
+export const DECISIONS = ".agents/kitchen.json";
+
 /** The issue flow's config. */
 export const FLOW_CONFIG = ".agents/flow.json";
 

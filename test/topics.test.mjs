@@ -21,7 +21,10 @@ function topicsRepo({ flow = "0.8.0", topics = false } = {}) {
   const repo = makeRepo();
   repo.write(".agents/runner.json", { runner: "bun", tools: flow === null ? {} : { [FLOW]: flow, "@ramon-sg/github-rest": "0.7.0" } });
   if (flow !== null) repo.write(".agents/flow.json", {});
-  if (topics) repo.write("docs/topics/README.md", "# Topics\n");
+  if (topics) {
+    repo.write("docs/topics/README.md", "# Topics\n");
+    repo.write(".agents/skills.lock.json", { lockVersion: 2, skills: { topics: {} } });
+  }
   return repo;
 }
 
@@ -197,7 +200,7 @@ test("doctor fails while setup still has changes, and passes with none", () => {
 
   const before = doctor(repo);
   assert.equal(before.status, 1);
-  assert.match(before.out, /✗ topics: falta: \.github\/workflows\/topics\.yml: created, \.husky\/pre-push: added the check; corre agent-kitchen apply/);
+  assert.match(before.out, /✗ topics: cambios pendientes de topics setup: \.github\/workflows\/topics\.yml: created, \.husky\/pre-push: added the check; corre agent-kitchen apply/);
   assert.deepEqual(setups(repo), [`${FLOW}@0.8.0 topics setup --dry-run --json`]);
 
   repo.write(".husky/pre-push", `npm test\n${LINE}`);
@@ -356,4 +359,41 @@ test("--pr sets topics up in the clone, and its commit carries the files and the
   assert.match(commit, /^docs\/topics\/README\.md$/m);
   assert.match(commit, /^\.github\/workflows\/topics\.yml$/m);
   assert.ok(!existsSync(join(repo.main, "docs/topics")));
+});
+
+const NO_SKILL = /falta la skill topics.*npx agent-kitchen apply/;
+const LOCK = ".agents/skills.lock.json";
+
+test("apply and doctor say how to add the topics skill to a repo without it", () => {
+  const repo = topicsRepo();
+  repo.write(LOCK, { lockVersion: 2, skills: { "close-pr": {} } });
+
+  const applied = apply(repo);
+  const checked = doctor(repo);
+
+  assert.match(applied.out, NO_SKILL);
+  assert.match(checked.out, /· topics: skill: falta la skill topics/);
+});
+
+test("a repo with the topics skill, or that said no to the skills, hears nothing of it", () => {
+  const withSkill = topicsRepo();
+  withSkill.write(LOCK, { lockVersion: 2, skills: { topics: {} } });
+  const saidNo = topicsRepo();
+  saidNo.write(".agents/kitchen.json", { pieces: { "issue-flow": true, skills: false, topics: true } });
+
+  for (const repo of [withSkill, saidNo]) {
+    assert.doesNotMatch(apply(repo).out, /skill topics/);
+    assert.doesNotMatch(doctor(repo).out, /skill topics/);
+  }
+});
+
+test("no note when the same run installs the topics skill first", () => {
+  const repo = topicsRepo();
+  const topics = { id: "catalog:ramon-sg/issue-flow/topics", name: "topics", catalog: "ramon-sg/issue-flow", description: "Temas", skills: ["topics"], requires: [] };
+
+  const r = apply(repo, ["--yes", "--skip", "runner,skills-manager,agent-cloud-kit,claude-repo-guard,agents-md"], { FAKE_CANDIDATES: JSON.stringify([topics]) });
+
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  assert.match(r.out, /✓ Temas preparados/);
+  assert.doesNotMatch(r.out, /falta la skill topics/);
 });

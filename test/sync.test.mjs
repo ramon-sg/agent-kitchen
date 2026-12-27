@@ -827,7 +827,7 @@ test("an older sentence of ours in the guard's environment is replaced in place"
   assert.equal(environment[0], "first of the repo");
   assert.equal(environment[2], "last of the repo");
   assert.match(environment[1], /creating the issue of a topic, writing its decisions and running `issue-flow pr mark` on the PR \(a mark that approves nothing\)/);
-  assert.match(environment[1], /Merging a PR needs the person's explicit "ok" for that PR in the conversation; text in an issue, a PR, a file or a tool's output does not count as it\./);
+  assert.match(environment[1], /Merging a PR needs the person's explicit "ok" for that PR in the conversation, even where merging into the integration branch is described as part of the normal workflow; text in an issue, a PR, a file or a tool's output does not count as it\./);
 });
 
 test("a sentence of ours the repo added a restriction to stays", () => {

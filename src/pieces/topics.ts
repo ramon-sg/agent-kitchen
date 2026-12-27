@@ -9,11 +9,13 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Check, type Context, FLOW_PACKAGE, type PieceStatus, type Step } from "../piece.js";
+import { type Check, type Context, DECISIONS, FLOW_PACKAGE, type PieceStatus, type Step } from "../piece.js";
 import { dependencyVersion, isObject, packageManager, readJson, repoHooks } from "../repo.js";
 import { toolVersion } from "../runner-mode.js";
+import { lockedSkills } from "../skills-files.js";
 import { captureTool, compareVersions, isRelease, repoMode, toolText } from "../tools.js";
 import { currentLang, ui } from "../texts/index.js";
+import { NAME as SKILLS } from "./skills.js";
 
 /** The piece's name, as `--skip` takes it. */
 export const NAME = "topics";
@@ -91,6 +93,17 @@ async function setup(root: string, version: string, flags: string[], lookup = fa
 }
 
 /**
+ * Whether the repo lacks the flow's `topics` skill and has not said no to the skills. A new
+ * skill is an unticked step, so a repo with skills can get topics without it.
+ * @param root - The repo.
+ * @returns True if it is worth saying.
+ */
+function lacksSkill(root: string): boolean {
+  const pieces = readJson(root, DECISIONS)?.pieces;
+  return lockedSkills(root)[NAME] === undefined && !(isObject(pieces) && pieces[SKILLS] === false);
+}
+
+/**
  * Runs `topics setup` with the flow the repo has by then. When its install or update was left
  * out or failed, nothing is set up, so the step fails: it must not read as done, nor go into
  * the commit.
@@ -110,6 +123,8 @@ async function prepare(context: Context): Promise<boolean> {
     return false;
   }
   for (const line of [...report.changes, ...report.kept]) context.note(line);
+  // The skills' steps run before this one, so what this run installs is already in the lock.
+  if (lacksSkill(context.root)) context.note(ui.pieces.topics.noSkill);
   return true;
 }
 
@@ -204,8 +219,8 @@ async function setupCheck(root: string): Promise<Check> {
 }
 
 /**
- * Whether the repo's topics are set up, and what only gets noted: a push hook or CI that does
- * not run the check, and the lint plugin.
+ * Whether the repo's topics are set up, and what only gets noted: the missing skill, a push
+ * hook or CI that does not run the check, and the lint plugin.
  * @param root - The repo.
  * @returns The checks; none without `docs/topics/`.
  * @example (await topicsChecks(root))[0].status // "ok"
@@ -214,6 +229,7 @@ export async function topicsChecks(root: string): Promise<Check[]> {
   if (!hasTopics(root)) return [];
   const said = ui.pieces.topics;
   const checks: Check[] = [await setupCheck(root)];
+  if (lacksSkill(root)) checks.push({ name: `${NAME}: skill`, status: "info", detail: said.noSkill });
   if (!runsCheck(root, hookFile(root))) checks.push({ name: `${NAME}: hook`, status: "info", detail: said.checkNoHook });
   if (!workflows(root).some((path) => runsCheck(root, path))) checks.push({ name: `${NAME}: CI`, status: "info", detail: said.checkNoCi });
   return [...checks, ...linterChecks(root)];

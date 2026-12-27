@@ -337,6 +337,8 @@ export interface Catalog {
       checkNeedsFlow: (version: string) => string;
       checkUnread: (command: string) => string;
       checkMissing: (changes: string[]) => string;
+      /** The repo lacks the `topics` skill. */
+      noSkill: string;
       checkNoHook: string;
       checkNoCi: string;
       checkLinter: (command: string) => string;

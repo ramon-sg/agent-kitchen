@@ -41,7 +41,7 @@ Referencia para un agente que trabaja en un repo preparado con `agent-kitchen`. 
 | `AGENTS.md` | `agent-kitchen` (pieza `agents-md`) y el usuario | Instrucciones que se cargan en cada sesión; mínimo. `agent-kitchen` agrega al final la regla de mirar la versión instalada de una biblioteca en `node_modules` antes de usarla; en modo runner solo si el repo tiene dependencias propias |
 | `CLAUDE.md` | El usuario; `agent-kitchen` solo agrega `@AGENTS.md` | Si existe, Claude Code no lee `AGENTS.md` sin esa línea. `agent-kitchen` no lo crea |
 
-El sandbox de `claude-repo-guard` no deja escribir `.claude/settings.json`, `.claude/skills` ni `.agents/skills/` desde una sesión, tampoco con git. Por eso `agent-kitchen apply`, `skills-manager install|update` y un `git pull` que cambie esas rutas se corren desde la terminal del usuario.
+El sandbox de `claude-repo-guard` no deja escribir `.claude/settings.json`, `.claude/skills`, `.agents/skills/`, la carpeta de hooks, `.agents/flow.json` ni `.agents/runner.json` desde una sesión, tampoco con git. Por eso `agent-kitchen apply`, `skills-manager install|update` y un `git pull` o un merge que traiga cambios a esas rutas se corren desde la terminal del usuario.
 
 ## Versiones: quién fija qué
 
