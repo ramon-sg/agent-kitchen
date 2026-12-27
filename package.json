@@ -24,7 +24,13 @@
   "scripts": {
     "build": "tsc --noEmit && node scripts/bundle.mjs",
     "test": "tsc && node scripts/bundle.mjs && node --test test/*.test.mjs",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "npm test",
+    "issue:start": "bun x --bun @ramon-sg/issue-flow@0.9.0 issue start",
+    "issue:start:free": "bun x --bun @ramon-sg/issue-flow@0.9.0 issue start --free",
+    "worktree:prune": "bun x --bun @ramon-sg/issue-flow@0.9.0 worktree prune",
+    "pr:worktree": "bun x --bun @ramon-sg/issue-flow@0.9.0 pr worktree",
+    "claude:auto": "claude --settings .claude/repo-guard.auto-mode.json --permission-mode auto",
+    "claude:free": "echo 'claude:free: sin sandbox y sin preguntas de permisos, solo en esta sesión.' >&2 && claude --settings '{\"sandbox\":{\"enabled\":false}}' --dangerously-skip-permissions"
   },
   "devDependencies": {
     "@clack/prompts": "1.8.1",
