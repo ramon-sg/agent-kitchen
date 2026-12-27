@@ -211,8 +211,8 @@ export function hasWorkspaces(root: string): boolean {
 
 /**
  * What the repo itself needs installed: the names in `dependencies`, `devDependencies`,
- * `optionalDependencies` and `peerDependencies` that are not tools of the ecosystem, and
- * `workspaces` if it has any, since its packages have dependencies of their own.
+ * `optionalDependencies` and `peerDependencies` that are not tools of the ecosystem (or are,
+ * and the repo's code uses them), and `workspaces` if it has any, since its packages have dependencies of their own.
  * @param root - The repo.
  * @returns The names (and "workspaces"); none without package.json.
  * @example ownDependencies(root) // ["react"]
@@ -220,8 +220,28 @@ export function hasWorkspaces(root: string): boolean {
 export function ownDependencies(root: string): string[] {
   const pkg = readJson(root, "package.json");
   const keys = (field: string): string[] => (isObject(pkg?.[field]) ? Object.keys(pkg[field]) : []);
-  const names = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].flatMap(keys).filter((name) => !ECOSYSTEM_TOOLS.includes(name));
+  const names = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].flatMap(keys).filter((name) => !ECOSYSTEM_TOOLS.includes(name) || usedInCode(root, name));
   return [...new Set([...names, ...(hasWorkspaces(root) ? ["workspaces"] : [])])];
+}
+
+/** The files a repo's own code can be in; the skills are copies, not its code. */
+const CODE = [...["js", "cjs", "mjs", "jsx", "ts", "cts", "mts", "tsx"].map((extension) => `*.${extension}`), ":(exclude).agents", ":(exclude).claude"];
+
+/**
+ * Whether the repo's own code imports a package or reads it from node_modules. An ecosystem
+ * tool used that way is a dependency like any other, not what a legacy repo left behind.
+ * `issue-flow` looks for the same (its `package-use.ts`).
+ * @param root - The repo.
+ * @param name - The package.
+ * @returns True if some file does; ignored files do not count.
+ * @example usedInCode(root, "@ramon-sg/github-rest") // false
+ */
+export function usedInCode(root: string, name: string): boolean {
+  // Between the parts of a path, written whole or joined, on one line or several.
+  const parts = name.split("/").join(`["'/,\\s]+`);
+  const use = new RegExp(`(?:from|import|require|resolve)[\\s(]*["']${name}["'/]|node_modules["'/,\\s]+${parts}["'/]`);
+  const files = git(root, ["grep", "--untracked", "-lzF", "-e", name.split("/").at(-1) ?? name, "--", ...CODE])?.split("\0") ?? [];
+  return files.some((file) => file !== "" && use.test(readFileSync(join(root, file), "utf8")));
 }
 
 /** The fields of package.json that hold dependencies. */

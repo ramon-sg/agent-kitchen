@@ -341,6 +341,31 @@ test("the move takes the tools out of dependencies too, and then the lockfile an
   assert.deepEqual(repo.npmCalls().filter((args) => args[0] === "install"), []);
 });
 
+test("a tool the repo's code imports, or reads from node_modules, stays with its lockfile; the others go", () => {
+  for (const [file, code] of [["src/a.ts", 'import { check } from "@ramon-sg/skills-manager";\n'], ["test/a.mjs", 'const cli = join(root, "node_modules", "@ramon-sg", "skills-manager", "cli.js");\n'], ["test/b.mjs", 'const cli = join(\n  "node_modules",\n  "@ramon-sg",\n  "skills-manager",\n);\n']]) {
+    const repo = legacyRepo();
+    repo.write(file, code);
+
+    const r = repo.cli(["apply", "--yes"], env());
+
+    assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+    assert.deepEqual(repo.read("package.json").devDependencies, { "@ramon-sg/skills-manager": "1.2.0" });
+    assert.ok(repo.exists("package-lock.json"));
+    assert.equal(repo.read("package.json").packageManager, undefined);
+    assert.match(repo.cli(["apply", "--dry-run"], env()).out, /runner +bun, en \.agents\/runner\.json/);
+  }
+});
+
+test("a tool named only in a skill or in text is not used by the repo's code", () => {
+  const repo = legacyRepo();
+  repo.write(".agents/skills/mine/a.mjs", 'import "@ramon-sg/skills-manager";\n');
+  repo.write("src/a.mjs", 'spawn("npx", ["@ramon-sg/skills-manager"]);\n');
+
+  assert.equal(repo.cli(["apply", "--yes"], env()).status, 0);
+
+  assert.equal(repo.read("package.json").devDependencies, undefined);
+});
+
 test("--pr commits runner.json, package.json and the deleted lockfile", () => {
   const repo = legacyRepo({ origin: true });
   repo.git("add", "-A");

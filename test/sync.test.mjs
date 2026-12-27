@@ -350,6 +350,20 @@ test("after apply with the piece installed, the next step is printed", () => {
   assert.match(installedNow.out.trimEnd(), /Siguiente paso para la nube:\n    npx agent-cloud-kit prepare$/);
 });
 
+test("a repo with skills but none of the flow's gets the flow's ticked, and the rest unticked", () => {
+  const repo = installedRepo();
+  const lock = repo.read(".agents/skills.lock.json");
+  for (const name of ["close-pr", "pr-review-comments"]) delete lock.skills[name];
+  repo.write(".agents/skills.lock.json", lock);
+  repo.write(".agents/skills.json", { sources: repo.read(".agents/skills.json").sources.slice(1) });
+
+  const r = repo.cli(["--yes"]);
+
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  const added = repo.calls().find((args) => args.includes("--select"));
+  assert.equal(added[added.indexOf("--select") + 1], "catalog:ramon-sg/issue-flow/github-issues,catalog:ramon-sg/issue-flow/close-pr,catalog:ramon-sg/issue-flow/pr-review-comments");
+});
+
 test("a general catalog that follows a branch is not offered as behind, and skills already in the lock are not new", () => {
   const repo = installedRepo({ general: "v0.1.0" });
   const manifest = repo.read(".agents/skills.json");
