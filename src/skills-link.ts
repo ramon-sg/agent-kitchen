@@ -6,7 +6,8 @@
  * gets a link for each skill that is missing, and nothing it has is touched.
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { throughLink } from "./repo.js";
 import { skillsDir } from "./skills-files.js";
 
 /** Where Claude Code looks for a repo's skills. */
@@ -15,7 +16,7 @@ export const CLAUDE_SKILLS = ".claude/skills";
 /**
  * What is missing for Claude to see the skills: nothing (`ok`), one link for the whole folder
  * (`whole`), a link for some skills (`some`), or `elsewhere` when `.claude/skills` is a file or
- * a link to another place, which is left alone.
+ * a link to another place, or either folder leads out of the repo: nothing is written then.
  */
 export type SkillsLink = { kind: "ok" } | { kind: "whole" } | { kind: "some"; names: string[] } | { kind: "elsewhere" };
 
@@ -29,6 +30,17 @@ function real(path: string): string | null {
 }
 
 /**
+ * Whether an existing folder is really below the repo, its symlinks resolved.
+ * @param root - The repo.
+ * @param dir - The folder.
+ * @returns True if it is.
+ */
+function inside(root: string, dir: string): boolean {
+  const path = relative(realpathSync(root), realpathSync(dir));
+  return path !== "" && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+/**
  * Whether Claude sees the repo's skills, and what is missing if not.
  * @param root - The repo.
  * @returns What is missing.
@@ -39,9 +51,10 @@ export function skillsLink(root: string): SkillsLink {
   const skills = existsSync(dir) ? readdirSync(dir).filter((name) => existsSync(join(dir, name, "SKILL.md"))) : [];
   if (skills.length === 0) return { kind: "ok" };
   const claude = join(root, CLAUDE_SKILLS);
+  if (real(claude) === real(dir)) return { kind: "ok" };
+  if (throughLink(root, dirname(CLAUDE_SKILLS)) || !inside(root, dir)) return { kind: "elsewhere" };
   const stat = lstatSync(claude, { throwIfNoEntry: false });
   if (stat === undefined) return { kind: "whole" };
-  if (real(claude) === real(dir)) return { kind: "ok" };
   if (!stat.isDirectory()) return { kind: "elsewhere" };
   const entries = readdirSync(claude);
   const names = skills.filter((name) => !entries.includes(name));

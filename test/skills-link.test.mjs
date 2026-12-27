@@ -3,8 +3,8 @@
 // repo has nothing of its own there; otherwise a link for each missing skill, touching nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { installedRepo, makeFreshRepo } from "./helpers.mjs";
 
 const ONLY_SKILLS = ["--skip", "issue-flow,agent-cloud-kit,claude-repo-guard,agents-md,topics,skills-manager"];
@@ -89,6 +89,23 @@ test("a .claude/skills that leads somewhere else is left alone, and doctor says 
 
   assert.equal(readlinkSync(claude(repo)), "../otras");
   assert.match(repo.cli(["doctor"]).out, /· skills: \.claude\/skills: .*no se tocó/);
+});
+
+test("nothing is written through a .claude that is a link, nor towards skills outside the repo", () => {
+  const linked = repoWithSkills();
+  const out = join(linked.tmp, "fuera");
+  renameSync(join(linked.main, ".claude"), out);
+  symlinkSync(out, join(linked.main, ".claude"));
+  linked.cli(["apply", "--yes", ...ONLY_SKILLS]);
+  assert.equal(lstatSync(join(out, "skills"), { throwIfNoEntry: false }), undefined);
+
+  const outside = repoWithSkills();
+  mkdirSync(join(outside.tmp, "ajenas/close-pr"), { recursive: true });
+  writeFileSync(join(outside.tmp, "ajenas/close-pr/SKILL.md"), "# skill\n");
+  outside.write(".agents/skills.json", { ...outside.read(".agents/skills.json"), paths: { skillsDir: relative(outside.main, join(outside.tmp, "ajenas")) } });
+  outside.cli(["apply", "--yes", ...ONLY_SKILLS]);
+  assert.equal(lstatSync(claude(outside), { throwIfNoEntry: false }), undefined);
+  assert.match(outside.cli(["doctor"]).out, /\.claude\/skills no se tocó/);
 });
 
 test("doctor notes the missing links without failing, and nothing once they are there", () => {
