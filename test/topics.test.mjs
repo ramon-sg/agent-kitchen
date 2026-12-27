@@ -1,9 +1,10 @@
 // Tests of the `topics` piece: apply offers `issue-flow topics setup` to a repo in runner mode
 // whose issue flow is 0.8.0 or later by the end of the run, and doctor checks a repo that has
-// docs/topics/.
+// docs/topics/. From issue-flow 0.9.0, both also look at `topics register`, which notes the
+// checkout on this computer (here, in the fake flow's board).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeRepo, NPM } from "./helpers.mjs";
 
@@ -396,4 +397,183 @@ test("no note when the same run installs the topics skill first", () => {
   assert.equal(r.status, 0, `${r.out}\n${r.err}`);
   assert.match(r.out, /✓ Temas preparados/);
   assert.doesNotMatch(r.out, /falta la skill topics/);
+});
+
+// The `topics register` calls of the last run, as text.
+const registers = (repo) => repo.calls().map((args) => args.join(" ")).filter((call) => call.includes("topics register"));
+// What the fake flow has noted, or null if it never wrote.
+const board = (repo) => (existsSync(repo.board) ? JSON.parse(readFileSync(repo.board, "utf8")) : null);
+const NINE = { FAKE_NPM: npm("0.9.0") };
+const REGISTER = `${FLOW}@0.9.0 topics register --json`;
+const ASK = `${FLOW}@0.9.0 topics register --dry-run --json`;
+const RETRY = /'bun x --bun @ramon-sg\/issue-flow@0\.9\.0 topics register'/;
+
+// A committed repo in runner mode with flow 0.9.0 and its topics set up, not registered.
+function readyRepo({ flow = "0.9.0", origin = false } = {}) {
+  const repo = makeRepo({ origin });
+  const line = LINE.replace("0.8.0", flow);
+  repo.write(".agents/runner.json", { runner: "bun", tools: { [FLOW]: flow, "@ramon-sg/github-rest": "0.7.0" } });
+  repo.write(".agents/flow.json", {});
+  repo.write(LOCK, { lockVersion: 2, skills: { topics: {} } });
+  repo.write("docs/topics/README.md", "# Topics\n");
+  repo.write(".github/workflows/topics.yml", `      - run: ${line}`);
+  repo.write(".husky/pre-push", line);
+  repo.git("add", ".");
+  repo.git("commit", "-q", "-m", "topics");
+  if (origin) repo.git("push", "-q", "origin", "main");
+  return repo;
+}
+
+test("with issue-flow 0.9.0, setting topics up also registers the checkout", () => {
+  const repo = topicsRepo({ flow: "0.9.0" });
+
+  const r = apply(repo, undefined, NINE);
+
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  assert.deepEqual(setups(repo), [`${FLOW}@0.9.0 topics setup --json`]);
+  assert.deepEqual(registers(repo), [REGISTER]);
+  assert.deepEqual(board(repo), { "o/r": repo.main });
+  assert.match(r.out, /· repo registrado en este computador: /);
+});
+
+test("a repo already set up gets a step that only registers it, and then nothing", () => {
+  const repo = readyRepo();
+
+  const shown = apply(repo, ["--dry-run", ...ONLY], NINE);
+  assert.match(shown.out, /topics\s+al día, sin registrar en este computador/);
+  assert.match(shown.out, /\[x\] Registrar .*solo escribe en este computador/);
+  assert.equal(board(repo), null);
+
+  const r = apply(repo, undefined, NINE);
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  assert.deepEqual(registers(repo), [ASK, REGISTER]);
+  assert.deepEqual(board(repo), { "o/r": repo.main });
+  assert.equal(repo.git("status", "--porcelain"), "");
+  assert.doesNotMatch(r.out, /haz commit/);
+
+  const again = apply(repo, undefined, NINE);
+  assert.deepEqual(registers(repo), [ASK]);
+  assert.match(again.out, /topics\s+al día +·/);
+  assert.match(again.out, /Todo al día/);
+});
+
+test("a checkout that moved is registered again, saying where it was", () => {
+  const repo = readyRepo();
+  writeFileSync(repo.board, JSON.stringify({ "o/r": "/old/place" }));
+
+  const r = apply(repo, undefined, NINE);
+
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(board(repo), { "o/r": repo.main });
+  assert.match(r.out, /· .*antes en \/old\/place/);
+});
+
+test("the run that updates issue-flow to 0.9.0 also registers a repo already set up", () => {
+  const repo = readyRepo({ flow: "0.8.0" });
+
+  const r = apply(repo, undefined, NINE);
+
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  assert.deepEqual(registers(repo), [ASK, REGISTER]);
+  assert.deepEqual(board(repo), { "o/r": repo.main });
+});
+
+test("with issue-flow 0.8.0 nothing asks about the register", () => {
+  for (const repo of [topicsRepo(), readyRepo({ flow: "0.8.0" })]) {
+    for (const run of [apply, doctor]) {
+      const r = run(repo);
+      assert.deepEqual(registers(repo), []);
+      assert.doesNotMatch(r.out, /registr/i);
+    }
+    assert.equal(board(repo), null);
+  }
+});
+
+test("a register that fails, or says nothing readable, is a note of the setup, which is done", () => {
+  for (const [env, reason] of [[{ FAKE_REGISTER_ERROR: "board.json is broken" }, /board\.json is broken/], [{ FAKE_REGISTER_OUT: "done\n" }, /no dijo qué hizo/]]) {
+    const repo = topicsRepo({ flow: "0.9.0" });
+
+    const r = apply(repo, undefined, { ...NINE, ...env });
+
+    assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+    assert.match(r.out, /✓ Temas preparados/);
+    const note = r.out.split("\n").find((line) => line.startsWith("  · no se registró"));
+    assert.match(note ?? "", reason);
+    assert.match(note, RETRY);
+  }
+});
+
+test("when the register cannot be asked, a repo already set up is up to date", () => {
+  const repo = readyRepo();
+
+  const r = apply(repo, undefined, { ...NINE, FAKE_REGISTER_ERROR: "no origin" });
+
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(registers(repo), [ASK]);
+  assert.match(r.out, /topics\s+al día +·/);
+});
+
+test("--pr never registers its clone, neither setting topics up nor with them set up", () => {
+  const fresh = makeRepo({ origin: true });
+  fresh.write(".agents/runner.json", { runner: "bun", tools: { [FLOW]: "0.9.0", "@ramon-sg/github-rest": "0.7.0" } });
+  fresh.write(".agents/flow.json", {});
+  fresh.git("add", ".agents");
+  fresh.git("commit", "-q", "-m", "runner");
+  fresh.git("push", "-q", "origin", "main");
+  const ready = readyRepo({ origin: true });
+
+  for (const repo of [fresh, ready]) {
+    const r = apply(repo, ["--yes", "--pr", ...ONLY], NINE);
+
+    assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+    assert.deepEqual(registers(repo), []);
+    assert.equal(board(repo), null);
+    assert.doesNotMatch(r.out, /registr/i);
+  }
+  assert.doesNotMatch(ready.git("ls-remote", "--heads", "origin"), /chore\//);
+});
+
+test("in CI and in Claude's cloud nothing is registered nor noted", () => {
+  for (const env of [{ CI: "true" }, { CI: "1" }, { FAKE_REGISTER_CLOUD: "1" }]) {
+    for (const repo of [topicsRepo({ flow: "0.9.0" }), readyRepo()]) {
+      const applied = apply(repo, undefined, { ...NINE, ...env });
+      assert.equal(applied.status, 0, applied.err);
+      assert.doesNotMatch(applied.out, /registr/i);
+      const checked = doctor(repo, { ...NINE, ...env });
+      assert.doesNotMatch(checked.out, /topics: register/);
+      if (env.CI !== undefined) assert.deepEqual(registers(repo), []);
+      assert.equal(board(repo), null);
+    }
+  }
+});
+
+test("doctor notes a checkout that is not registered or moved, without failing nor writing", () => {
+  const repo = readyRepo();
+
+  const fresh = doctor(repo, NINE);
+  assert.deepEqual(registers(repo), [ASK]);
+  assert.equal(board(repo), null);
+  const note = topicsLines(fresh.out).find((line) => line.startsWith("· topics: register: "));
+  assert.match(note ?? "", RETRY);
+  assert.doesNotMatch(fresh.out, /✗ topics/);
+
+  writeFileSync(repo.board, JSON.stringify({ "o/r": "/old/place" }));
+  const moved = doctor(repo, NINE);
+  assert.match(moved.out, /· topics: register: .*\/old\/place/);
+  assert.equal(moved.status, fresh.status);
+
+  writeFileSync(repo.board, JSON.stringify({ "o/r": repo.main }));
+  const registered = doctor(repo, NINE);
+  assert.deepEqual(topicsLines(registered.out), ["✓ topics: al día"]);
+  assert.equal(registered.status, fresh.status);
+});
+
+test("doctor notes why the register cannot tell, without failing, and asks nothing in a repo without topics", () => {
+  const broken = doctor(readyRepo(), { ...NINE, FAKE_REGISTER_ERROR: "board.json is broken" });
+  const [, note = ""] = topicsLines(broken.out);
+  assert.match(note, /^· topics: register.*board\.json is broken/);
+  assert.equal(broken.status, doctor(readyRepo(), NINE).status);
+  const without = topicsRepo({ flow: "0.9.0" });
+  doctor(without, NINE);
+  assert.deepEqual(registers(without), []);
 });

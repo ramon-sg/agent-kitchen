@@ -100,6 +100,7 @@ export function makeRepo({ tags = { "ramon-sg/claude-repo-guard": ["0.1.0", "0.2
     chmodSync(join(bin, name), 0o755);
   }
   const log = join(tmp, "calls.jsonl");
+  const board = join(tmp, "board.json");
   const id = basename(tmp);
   // What the fake registry answers for this repo: the FAKE_NPM, FAKE_NPM_DEPS and FAKE_NPM_VERSIONS of the run.
   const serve = (env) => writeFileSync(join(tmp, "registry.json"), JSON.stringify({ latest: JSON.parse(env.FAKE_NPM ?? "{}"), deps: JSON.parse(env.FAKE_NPM_DEPS ?? "{}"), versions: JSON.parse(env.FAKE_NPM_VERSIONS ?? "{}") }));
@@ -120,11 +121,16 @@ export function makeRepo({ tags = { "ramon-sg/claude-repo-guard": ["0.1.0", "0.2
     CLAUDE_REPO_GUARD_LANG: "",
     ISSUE_FLOW_LANG: "",
     NO_COLOR: "",
+    // Not in CI, even when these tests run there; and where the fake flow notes the repos.
+    CI: "",
+    FAKE_BOARD: board,
     ...extra,
   });
   return {
     tmp,
     main,
+    // The file where the fake flow notes the repos of this computer.
+    board,
     // The URL of this repo's fake registry.
     registry: `http://127.0.0.1:${PORT}/${id}`,
     git: (...args) => git(main, ...args),

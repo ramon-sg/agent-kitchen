@@ -42,6 +42,16 @@ export function configuredHooks(root: string): string {
 /** In a clone's git config, the checkout it was made from, whose hooks are the ones to look at. */
 export const CHECKOUT_KEY = "agentkitchen.checkout";
 
+/**
+ * Whether a folder is the temporary clone `apply --pr` works in, not the person's checkout.
+ * @param root - The repo.
+ * @returns True in that clone.
+ * @example isPrClone(root) // false
+ */
+export function isPrClone(root: string): boolean {
+  return git(root, ["config", "--local", "--get", CHECKOUT_KEY]) !== null;
+}
+
 /** The characters a rule of the guard would read as a pattern. */
 const GLOB = /[*?[\]{}\\]/;
 

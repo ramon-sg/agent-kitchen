@@ -337,6 +337,14 @@ export interface Catalog {
       checkNeedsFlow: (version: string) => string;
       checkUnread: (command: string) => string;
       checkMissing: (changes: string[]) => string;
+      /** The state of a repo with its topics set up whose checkout is not noted on this computer. */
+      unregistered: string;
+      /** The checkout was noted; `was` is the path noted before, if there was one. */
+      registered: (path: string, was: string | null) => string;
+      notRegistered: (reason: string, command: string) => string;
+      /** `topics register` worked and did not print what it should. */
+      registerSilent: string;
+      checkUnregistered: (was: string | null, command: string) => string;
       /** The repo lacks the `topics` skill. */
       noSkill: string;
       checkNoHook: string;

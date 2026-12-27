@@ -34,6 +34,7 @@ export type StepText =
   | { kind: "skills-update"; catalog: string; from: string; to: string; names: string[] }
   | { kind: "skills-add"; names: string[] }
   | { kind: "topics-setup"; version: string }
+  | { kind: "topics-register"; version: string }
   | { kind: "agents-md"; rule: boolean; claudeImport: boolean }
   | { kind: "install-deps"; manager: string };
 

@@ -3,7 +3,7 @@
  * tool at the repo's own version: the version of skills-manager agent-kitchen needs, the
  * issue flow (and its skills at its tag),
  * `skills-manager check`, the version `.claude/cloud.json` pins, claude-repo-guard, and, in a
- * repo with topics, `issue-flow topics setup --dry-run`. It changes nothing. A piece the repo does not have, or a newer release, is only noted, and so is
+ * repo with topics, `issue-flow topics setup --dry-run` and, from 0.9.0, `topics register --dry-run`. It changes nothing. A piece the repo does not have, or a newer release, is only noted, and so is
  * a missing rule in AGENTS.md. A piece the repo decided against (`.agents/kitchen.json`) is
  * only noted, and its tool is not asked (topics then says nothing at all). It ends in a block with Kuro that says whether some
  * check failed. A repo with `.agents/runner.json` also gets one line for its runner; one whose

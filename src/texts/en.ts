@@ -134,6 +134,11 @@ export const en: Catalog = {
       doing: `Setting up topics with issue-flow ${version}…`,
       done: `Topics set up with issue-flow ${version}`,
     }),
+    "topics-register": ({ version }) => ({
+      menu: `Register where the repo is with issue-flow ${version}: it only writes on this computer, nothing in the repo`,
+      doing: `Registering where the repo is with issue-flow ${version}…`,
+      done: `Repo registered on this computer with issue-flow ${version}`,
+    }),
     "agents-md": ({ rule, claudeImport }) => {
       const files = [...(rule ? ["AGENTS.md"] : []), ...(claudeImport ? ["CLAUDE.md"] : [])].join(", ");
       if (!rule)
@@ -414,6 +419,11 @@ and the PR of --pr are always in Spanish.`,
       checkNeedsFlow: (version) => `they need issue-flow ${version} or later in .agents/runner.json: run agent-kitchen apply`,
       checkUnread: (command) => `could not be checked; run '${command}'`,
       checkMissing: (changes) => `pending changes of topics setup: ${list(changes)}; run agent-kitchen apply`,
+      unregistered: "up to date, not registered on this computer",
+      registered: (path, was) => `repo registered on this computer: ${path}${was === null ? "" : ` (before in ${was})`}`,
+      notRegistered: (reason, command) => `the repo was not registered on this computer: ${reason}; to retry, run '${command}'`,
+      registerSilent: "issue-flow topics register did not say what it did",
+      checkUnregistered: (was, command) => `${was === null ? "the repo is not registered on this computer" : `the repo is registered on this computer in another folder, ${was}`}; run '${command}'`,
       noSkill: "the topics skill is missing: run npx agent-kitchen apply in a terminal and tick the step for new skills",
       checkNoHook: "no push hook runs topics check",
       checkNoCi: "no workflow runs topics check",

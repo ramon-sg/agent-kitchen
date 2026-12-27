@@ -15,6 +15,10 @@
 //    husky's `_`, else .husky's), and prints its --json. Like the real one, `kept` names what it
 //    leaves alone: no pre-push, one that ends in exit or exec, and a topics.yml without the check. with --dry-run it writes nothing. FAKE_TOPICS_ERROR goes to stderr and exits 1;
 //    FAKE_TOPICS_OUT is printed instead.
+//    From 0.9.0, `topics register` notes the folder in FAKE_BOARD (the tests' stand-in for the
+//    board.json of the home folder, which is never touched) and prints its --json; with --dry-run
+//    it writes nothing. FAKE_REGISTER_CLOUD makes it say `cloud`, without repo nor path; FAKE_REGISTER_ERROR goes to
+//    stderr and exits 1; FAKE_REGISTER_OUT is printed instead. Before 0.9.0 it does not know it.
 //  - agent-cloud-kit init writes .claude/cloud.json at its version.
 //  - claude-repo-guard, like the real one, installs with apply from 0.5.0 (and on main) and with
 //    install before; the other name fails as the real one does. It writes its manifest at the
@@ -231,6 +235,21 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
       if (!dry) writeFileSync(hook, `${text}${line}\n`);
     }
     process.stdout.write(process.env.FAKE_TOPICS_OUT ?? `${JSON.stringify({ changes, kept, written: !dry && changes.length > 0 })}\n`);
+  }
+  if (command === "topics" && rest[0] === "register") {
+    if (!atLeast(version, [0, 9, 0])) {
+      process.stderr.write('issue-flow: unknown command "topics register"\n');
+      process.exit(2);
+    }
+    if (process.env.FAKE_REGISTER_ERROR) {
+      process.stderr.write(`${process.env.FAKE_REGISTER_ERROR}\n`);
+      process.exit(1);
+    }
+    const board = readJson(process.env.FAKE_BOARD) ?? {};
+    const was = board["o/r"] ?? null;
+    const status = process.env.FAKE_REGISTER_CLOUD ? "cloud" : was === null ? "new" : was === cwd ? "registered" : "moved";
+    if (!rest.includes("--dry-run") && ["new", "moved"].includes(status)) writeJson(process.env.FAKE_BOARD, { ...board, "o/r": cwd });
+    process.stdout.write(process.env.FAKE_REGISTER_OUT ?? `${JSON.stringify(status === "cloud" ? { repo: null, path: null, status, was: null } : { repo: "o/r", path: cwd, status, was: status === "moved" ? was : null })}\n`);
   }
   if (command === "doctor") {
     const said = process.env.FAKE_FLOW_DOCTOR ?? '[{"name":".agents/flow.json","ok":true,"detail":"valid"}]';
