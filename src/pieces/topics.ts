@@ -6,11 +6,15 @@
  * 0.8.0 or later by the end of the run. Doctor checks only a repo that has `docs/topics/`: it
  * asks `setup --dry-run` what is still missing, and reads the hooks and workflows itself, so
  * nothing depends on the words of `kept`.
+ * From 0.9.0, `issue-flow topics register` notes on the person's computer where the repo's
+ * checkout is. It runs after `setup`, or as a step of its own when the topics are already set
+ * up, and writes nothing in the repo. The clone of `--pr` and a CI are not the person's
+ * checkout: nothing is registered there, and doctor says it later.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type Context, DECISIONS, FLOW_PACKAGE, type PieceStatus, type Step } from "../piece.js";
-import { dependencyVersion, isObject, packageManager, readJson, repoHooks } from "../repo.js";
+import { dependencyVersion, isObject, isPrClone, packageManager, readJson, repoHooks } from "../repo.js";
 import { toolVersion } from "../runner-mode.js";
 import { lockedSkills } from "../skills-files.js";
 import { captureTool, compareVersions, isRelease, repoMode, toolText } from "../tools.js";
@@ -22,6 +26,9 @@ export const NAME = "topics";
 
 /** The first version of the flow with `topics setup`. */
 const SETUP_SINCE = "0.8.0";
+
+/** The first version of the flow with `topics register`. */
+const REGISTER_SINCE = "0.9.0";
 
 /** Where a repo keeps its topics. */
 const FOLDER = "docs/topics";
@@ -42,6 +49,13 @@ interface Report {
   kept: string[];
 }
 
+/** What `topics register --json` says: whether the checkout was noted, and the path noted before. */
+interface Registered {
+  status: string;
+  path: string;
+  was: string | null;
+}
+
 /**
  * Whether the repo has topics.
  * @param root - The repo.
@@ -59,6 +73,18 @@ function hasTopics(root: string): boolean {
  */
 function canSetUp(version: string | null): version is string {
   return version !== null && isRelease(version) && compareVersions(version, SETUP_SINCE) >= 0;
+}
+
+/**
+ * Whether to register the repo with a version of the flow: only the person's own checkout, so
+ * not the clone of `--pr`, nor in CI.
+ * @param root - The repo.
+ * @param version - The version, or null.
+ * @returns True for a release from 0.9.0 on, in a checkout of the person.
+ */
+function canRegister(root: string, version: string | null): version is string {
+  if (version === null || !isRelease(version) || compareVersions(version, REGISTER_SINCE) < 0) return false;
+  return ["", "0", "false"].includes(process.env.CI ?? "") && !isPrClone(root);
 }
 
 /**
@@ -93,6 +119,73 @@ async function setup(root: string, version: string, flags: string[], lookup = fa
 }
 
 /**
+ * Runs `topics register --json` at a version of the flow.
+ * @param root - The repo.
+ * @param version - The version.
+ * @param flags - `--dry-run`, or nothing.
+ * @param lookup - True to give up after the lookups' time limit, for a read that only informs.
+ * @returns What it did (or would do), or null if it failed or did not say; and then the reason, in one line.
+ */
+async function register(root: string, version: string, flags: string[], lookup = false): Promise<{ report: Registered | null; reason: string }> {
+  const result = await captureTool(root, [`${FLOW_PACKAGE}@${version}`, "topics", "register", ...flags, "--json"], lookup, { ISSUE_FLOW_LANG: currentLang() });
+  const silent = ui.pieces.topics.registerSilent;
+  // The runner may write its own lines before the tool's, so the reason is the last one.
+  if (result === null || result.status !== 0) return { report: null, reason: result?.err.trim().split("\n").at(-1)?.trim() || silent };
+  let found: unknown;
+  try {
+    found = JSON.parse(result.out);
+  } catch {
+    found = null;
+  }
+  if (!isObject(found) || typeof found.status !== "string" || typeof found.path !== "string") return { report: null, reason: silent };
+  return { report: { status: found.status, path: found.path, was: typeof found.was === "string" ? found.was : null }, reason: "" };
+}
+
+/**
+ * Asks the flow, writing nothing, whether the checkout is still to be registered.
+ * @param root - The repo.
+ * @param version - The flow's version to ask, or null.
+ * @returns What it would do, or null if there is nothing to register or it cannot tell.
+ */
+async function unregistered(root: string, version: string | null): Promise<Registered | null> {
+  if (!canRegister(root, version)) return null;
+  const { report } = await register(root, version, ["--dry-run"], true);
+  return report !== null && isPending(report) ? report : null;
+}
+
+/**
+ * Whether a report of `topics register` is of a checkout that was not noted, or not there.
+ * @param report - The report.
+ * @returns True for `new` and `moved`; false for `registered` and `cloud`.
+ */
+function isPending(report: Registered): boolean {
+  return report.status === "new" || report.status === "moved";
+}
+
+/**
+ * The command that registers the repo, for the person.
+ * @param root - The repo.
+ * @param version - The flow's version.
+ * @returns The command.
+ */
+function registerText(root: string, version: string): string {
+  return toolText(root, [`${FLOW_PACKAGE}@${version}`, "topics", "register"]);
+}
+
+/**
+ * Registers the checkout and notes how it went.
+ * @param context - Where it runs.
+ * @param version - The flow's version.
+ * @returns Null if it worked, or what to say if it did not.
+ */
+async function registerCheckout(context: Context, version: string): Promise<string | null> {
+  const { report, reason } = await register(context.root, version, []);
+  if (report === null) return ui.pieces.topics.notRegistered(reason, registerText(context.root, version));
+  if (isPending(report)) context.note(ui.pieces.topics.registered(report.path, report.was));
+  return null;
+}
+
+/**
  * Whether the repo lacks the flow's `topics` skill and has not said no to the skills. A new
  * skill is an unticked step, so a repo with skills can get topics without it.
  * @param root - The repo.
@@ -106,7 +199,8 @@ function lacksSkill(root: string): boolean {
 /**
  * Runs `topics setup` with the flow the repo has by then. When its install or update was left
  * out or failed, nothing is set up, so the step fails: it must not read as done, nor go into
- * the commit.
+ * the commit. Then it registers the checkout; if that fails the topics are set up all the same,
+ * so it is only noted.
  * @param context - Where it runs.
  * @returns Whether it worked.
  */
@@ -125,6 +219,8 @@ async function prepare(context: Context): Promise<boolean> {
   for (const line of [...report.changes, ...report.kept]) context.note(line);
   // The skills' steps run before this one, so what this run installs is already in the lock.
   if (lacksSkill(context.root)) context.note(ui.pieces.topics.noSkill);
+  const problem = canRegister(context.root, version) ? await registerCheckout(context, version) : null;
+  if (problem !== null) context.note(problem);
   return true;
 }
 
@@ -138,8 +234,24 @@ function setupStep(version: string): Step {
 }
 
 /**
+ * The step that only registers the checkout, for a repo with its topics already set up. It
+ * writes nothing in the repo. Registering is all it does, so it fails if that fails.
+ * @param version - The flow's version the repo ends at.
+ * @returns The step.
+ */
+function registerStep(version: string): Step {
+  const run = async (context: Context): Promise<boolean> => {
+    const problem = await registerCheckout(context, version);
+    if (problem !== null) context.fail(problem);
+    return problem === null;
+  };
+  return { piece: NAME, checked: true, downloads: [`${FLOW_PACKAGE}@${version}`], text: { kind: "topics-register", version }, run };
+}
+
+/**
  * What the repo has of topics, and the step that sets them up. A repo with topics and a flow
- * that already sets them up gets the step only if `setup --dry-run` has changes.
+ * that already sets them up gets the step only if `setup --dry-run` has changes; without
+ * changes, it gets the one that registers the checkout if `register --dry-run` says it is not.
  * @param root - The repo.
  * @param coming - The flow's version this run installs or updates to, or null if it does neither.
  * @returns The piece's status, or null for a legacy repo, or one whose flow ends below 0.8.0.
@@ -157,7 +269,10 @@ export async function topicsStatus(root: string, coming: string | null): Promise
   if (!canSetUp(pinned)) return { ...base, installed: true, state: said.missing, steps: [setupStep(end)] };
   const { report } = await setup(root, pinned, ["--dry-run"], true);
   if (report === null) return { ...base, installed: true, state: said.unread, steps: [] };
-  if (report.changes.length === 0) return { ...base, installed: true, state: said.upToDate, steps: [] };
+  if (report.changes.length === 0) {
+    if ((await unregistered(root, end)) !== null) return { ...base, installed: true, state: said.unregistered, steps: [registerStep(end)] };
+    return { ...base, installed: true, state: said.upToDate, steps: [] };
+  }
   return { ...base, installed: true, state: said.missing, steps: [setupStep(end)] };
 }
 
@@ -219,8 +334,21 @@ async function setupCheck(root: string): Promise<Check> {
 }
 
 /**
+ * The note that says how to register the checkout on this computer, if it is not.
+ * @param root - The repo.
+ * @returns The check, or nothing if it is registered, there is nothing to register or the flow cannot tell.
+ */
+async function registerChecks(root: string): Promise<Check[]> {
+  const version = pinnedFlow(root);
+  const pending = await unregistered(root, version);
+  if (version === null || pending === null) return [];
+  return [{ name: `${NAME}: register`, status: "info", detail: ui.pieces.topics.checkUnregistered(pending.was, registerText(root, version)) }];
+}
+
+/**
  * Whether the repo's topics are set up, and what only gets noted: the missing skill, a push
- * hook or CI that does not run the check, and the lint plugin.
+ * hook or CI that does not run the check, a checkout not registered on this computer, and the
+ * lint plugin.
  * @param root - The repo.
  * @returns The checks; none without `docs/topics/`.
  * @example (await topicsChecks(root))[0].status // "ok"
@@ -232,5 +360,5 @@ export async function topicsChecks(root: string): Promise<Check[]> {
   if (lacksSkill(root)) checks.push({ name: `${NAME}: skill`, status: "info", detail: said.noSkill });
   if (!runsCheck(root, hookFile(root))) checks.push({ name: `${NAME}: hook`, status: "info", detail: said.checkNoHook });
   if (!workflows(root).some((path) => runsCheck(root, path))) checks.push({ name: `${NAME}: CI`, status: "info", detail: said.checkNoCi });
-  return [...checks, ...linterChecks(root)];
+  return [...checks, ...(await registerChecks(root)), ...linterChecks(root)];
 }

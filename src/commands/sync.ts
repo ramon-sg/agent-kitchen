@@ -570,7 +570,9 @@ async function applyIn(work: Workplace, options: SyncOptions, out: Output): Prom
   if (work.kind === "pr") return openPr(work, commitLabels(chosen.filter((step) => !failedSteps.includes(step)), wrote, wroteRunner ? created : null), failed, progress, out, moved);
   const installFailed = packageText(root) !== pkgBefore && needsInstall(root, moved) ? !(await install(root, progress, out)) : false;
   if (installFailed) failed.push(phrases({ kind: "install-deps", manager: packageManager(root) }).menu);
-  show(out, { mood: failed.length === 0 ? "ok" : "error", title: ui.summary(failed), lines: [ui.next(installFailed ? packageManager(root) : null), ...(runnerNew ? [ui.runnerLeft(RUNNER_FILE)] : [])], ...cloud() }, root);
+  // Registering the checkout writes nothing in the repo: alone, it leaves nothing to commit.
+  const nothingToCommit = !wrote && chosen.every((step) => step.text.kind === "topics-register");
+  show(out, { mood: failed.length === 0 ? "ok" : "error", title: ui.summary(failed), lines: nothingToCommit ? [] : [ui.next(installFailed ? packageManager(root) : null), ...(runnerNew ? [ui.runnerLeft(RUNNER_FILE)] : [])], ...cloud() }, root);
   return failed.length === 0 ? 0 : 1;
 }
 
