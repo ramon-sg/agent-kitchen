@@ -319,6 +319,14 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
   process.on("exit", (code) => {
     if (code === 0 && writes && atLeast(version, [1, 5, 0]) && existsSync(join(cwd, ".agents", "skills.json"))) pinTool(cwd, "@ramon-sg/skills-manager", version);
   });
+  // Like the real one: it copies the skills to .agents/skills, and links them nowhere.
+  if (writes && rest.includes("--select")) {
+    for (const id of rest[rest.indexOf("--select") + 1].split(",")) {
+      const dir = join(cwd, ".agents", "skills", id.split("/").at(-1));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "SKILL.md"), "# skill\n");
+    }
+  }
   if (writes && rest.join(" ").includes("/topics")) writeJson(join(cwd, ".agents", "skills.lock.json"), { lockVersion: 2, skills: { topics: {} } });
   if (rest.includes("--candidates")) process.stdout.write(process.env.FAKE_CANDIDATES ?? "[]");
   else if (command === "init") writeJson(join(cwd, ".agents", "skills.json"), { sources: [] });

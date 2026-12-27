@@ -23,6 +23,17 @@ export interface LockedSkill {
 }
 
 /**
+ * Where the repo's skills are: the manifest's `paths.skillsDir`, or the default.
+ * @param root - The repo.
+ * @returns The path, relative to the repo.
+ * @example skillsDir(root) // ".agents/skills"
+ */
+export function skillsDir(root: string): string {
+  const paths = readJson(root, SKILLS_MANIFEST)?.paths;
+  return isObject(paths) && typeof paths.skillsDir === "string" && paths.skillsDir !== "" ? paths.skillsDir : SKILLS_DIR;
+}
+
+/**
  * Where the repo's skills lock is: the manifest's `paths.lock`, or the default.
  * @param root - The repo.
  * @returns The path, relative to the repo.
@@ -69,8 +80,7 @@ export async function updateSkills(root: string, names: string[]): Promise<{ com
  * @example ownSkills(root, ["planning", "code-audit"]) // ["planning"]
  */
 export function ownSkills(root: string, names: string[]): string[] {
-  const paths = readJson(root, SKILLS_MANIFEST)?.paths;
-  const dir = join(root, isObject(paths) && typeof paths.skillsDir === "string" && paths.skillsDir !== "" ? paths.skillsDir : SKILLS_DIR);
+  const dir = join(root, skillsDir(root));
   const folders = existsSync(dir) ? readdirSync(dir) : [];
   const locked = lockedSkills(root);
   return [...new Set(names)].filter((name) => folders.includes(name) && locked[name] === undefined);

@@ -83,8 +83,9 @@ function huskyFolder(path: string): string {
  * @param root - The repo.
  * @param folder - The folder from the root.
  * @returns True if one of its components is a link.
+ * @example throughLink(root, ".claude") // false
  */
-function throughLink(root: string, folder: string): boolean {
+export function throughLink(root: string, folder: string): boolean {
   return folder.split(sep).some((_, index, parts) => lstatSync(join(root, ...parts.slice(0, index + 1)), { throwIfNoEntry: false })?.isSymbolicLink() === true);
 }
 

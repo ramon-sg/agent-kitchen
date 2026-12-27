@@ -10,10 +10,14 @@
  *
  * A skill the repo already has as its own (a folder the lock does not know) is replaced
  * only if the person allows it (`--replace`); `skills-manager` keeps its `project.md`.
+ *
+ * `skills-manager` does not link the skills where Claude looks for them: the install does it
+ * after it, and a repo that already has skills gets a step of its own (skills-link.ts).
  */
 import { type Candidate, type Check, type Context, FLOW_CATALOG, FLOW_PACKAGE, GENERAL_CATALOGS, type PieceStatus, SKILLS_MANIFEST, type SkillPick, type Step } from "../piece.js";
 import { isObject, readJson } from "../repo.js";
 import { catalogSkills, lockedSkills, manifestCatalogs, ownSkills, pinCatalog, skillsManagerSpec, updateSkills } from "../skills-files.js";
+import { CLAUDE_SKILLS, linkSkills, skillsLink } from "../skills-link.js";
 import { ui } from "../texts/index.js";
 import { captureTool, compareVersions, latestTag, npmLatest, runTool, toolText } from "../tools.js";
 import { flowVersion } from "./issue-flow.js";
@@ -132,6 +136,21 @@ export function keepOwn(pick: SkillPick, own: string[]): SkillPick {
 }
 
 /**
+ * Links the skills where Claude looks for them, if they are not.
+ * @param context - Where it runs.
+ * @returns Whether it could.
+ */
+function link(context: Context): boolean {
+  try {
+    if (linkSkills(context.root).kind === "elsewhere") context.note(ui.pieces.skills.linkedElsewhere(CLAUDE_SKILLS));
+    return true;
+  } catch (error) {
+    context.fail(ui.pieces.skills.linkFailed(CLAUDE_SKILLS, error instanceof Error ? error.message : String(error)));
+    return false;
+  }
+}
+
+/**
  * Installs the picked skills with `--select`, replacing the own ones the person allowed.
  * @param context - Where it runs.
  * @param pick - What to install.
@@ -156,7 +175,7 @@ async function install(context: Context, pick: SkillPick): Promise<boolean> {
   const names = pick.candidates.filter((candidate) => picked.includes(candidate.id)).map((candidate) => candidate.name);
   context.note(names.length === 0 ? ui.pieces.skills.count(picked.length) : names.join(", "));
   if (pick.replace.length > 0) context.note(ui.pieces.skills.replaced(pick.replace));
-  return true;
+  return link(context);
 }
 
 /**
@@ -236,11 +255,15 @@ export async function skillsStatus(root: string, withFlow: boolean): Promise<Pie
   const count = manifestCatalogs(root).reduce((total, source) => total + catalogSkills(root, source.catalog).length, 0);
   const behind = steps.filter((step) => step.checked).length;
   const unread = candidates === null ? said.catalogsUnread : "";
-  return { name: NAME, summary, installed: true, state: `${said.installed(count, behind > 0)}${unread}`, steps };
+  const missing = skillsLink(root).kind;
+  const unlinked = missing === "whole" || missing === "some";
+  if (unlinked) steps.push({ piece: NAME, checked: true, downloads: [], text: { kind: "skills-link" }, run: (context) => Promise.resolve(link(context)) });
+  return { name: NAME, summary, installed: true, state: `${said.installed(count, behind > 0)}${unlinked ? said.unlinked : ""}${unread}`, steps };
 }
 
 /**
- * Whether `skills-manager check` passes: disk, lock and manifest agree.
+ * Whether `skills-manager check` passes (disk, lock and manifest agree), and a note if Claude
+ * does not see the skills.
  * @param root - The repo.
  * @returns The checks.
  * @example (await skillsChecks(root))[0].status // "ok"
@@ -249,6 +272,9 @@ export async function skillsChecks(root: string): Promise<Check[]> {
   if (readJson(root, SKILLS_MANIFEST) === null) return [{ name: NAME, status: "info", detail: ui.pieces.skills.notInstalled }];
   const spec = await skillsManagerSpec(root);
   const result = await captureTool(root, [spec, "check"]);
-  if (result?.status === 0) return [{ name: NAME, status: "ok", detail: ui.pieces.skills.checkOk }];
-  return [{ name: NAME, status: "fail", detail: ui.pieces.skills.checkFailed(toolText(root, [spec, "check"])) }];
+  const missing = skillsLink(root).kind;
+  const detail = missing === "elsewhere" ? ui.pieces.skills.linkedElsewhere(CLAUDE_SKILLS) : ui.pieces.skills.checkUnlinked(CLAUDE_SKILLS);
+  const linked: Check[] = missing === "ok" ? [] : [{ name: `${NAME}: ${CLAUDE_SKILLS}`, status: "info", detail }];
+  if (result?.status === 0) return [{ name: NAME, status: "ok", detail: ui.pieces.skills.checkOk }, ...linked];
+  return [{ name: NAME, status: "fail", detail: ui.pieces.skills.checkFailed(toolText(root, [spec, "check"])) }, ...linked];
 }

@@ -9,7 +9,7 @@
  * is made. Then github-rest opens the PR in draft. git runs its hooks; nothing here skips them.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { COMMIT_TITLE as TITLE, prBody } from "./commit-texts.js";
@@ -270,7 +270,9 @@ export interface PublishOptions {
  */
 export async function publish(root: string, clone: string, options: PublishOptions): Promise<Published> {
   const { base, steps, paths } = options;
-  const add = git(clone, ["--literal-pathspecs", "add", "-A", "--", ...paths]);
+  // git refuses a path below a symlink. A folder that became one is in the list itself, and adding it drops what git had below.
+  const added = paths.filter((path) => !paths.some((other) => path.startsWith(`${other}/`) && lstatSync(join(clone, other), { throwIfNoEntry: false })?.isSymbolicLink() === true));
+  const add = git(clone, ["--literal-pathspecs", "add", "-A", "--", ...added]);
   const done = add.ok ? git(clone, ["commit", "-q", "-m", TITLE, "-m", steps.map((step) => `- ${step}`).join("\n")]) : add;
   if (!done.ok) return { ok: false, pushed: false, problem: ui.pr.commit, details: [done.err || done.out].filter((line) => line !== "") };
   const sha = git(clone, ["rev-parse", "HEAD"]).out;
