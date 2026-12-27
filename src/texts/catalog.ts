@@ -304,6 +304,7 @@ export interface Catalog {
       unknown: string;
       checkNotInstalled: string;
       checkWeaker: (config: string) => string;
+      checkUnmapped: (hooks: string) => string;
       checkUnprotected: (config: string, paths: string) => string;
       checkOk: (version: string) => string;
       /** In runner mode, with its manifest but no entry in `.agents/runner.json`. */

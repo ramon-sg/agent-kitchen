@@ -29,7 +29,7 @@ const SAMPLES = [
   { kind: "cloud-install", version: null },
   { kind: "cloud-update", from: "1.0.0", to: "1.1.0", config: ".claude/cloud.json" },
   { kind: "guard-install", version: "0.5.0" },
-  { kind: "guard-update", from: null, to: "0.5.1" },
+  { kind: "guard-update", from: null, to: "0.5.1", protect: [] },
   { kind: "guard-adjust", protect: ["/.githooks/**"] },
   { kind: "skills-install", count: 6, catalogs: ["ramon-sg/issue-flow", "ramon-sg/agent-skills"] },
   { kind: "skills-update", catalog: "ramon-sg/agent-skills", from: "v0.1.0", to: "0.2.0", names: ["code-audit"] },

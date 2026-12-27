@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { changedPaths, publish } from "../dist/pr-clone.js";
-import { GIT_ENV, makeFreshRepo, makeRepo } from "./helpers.mjs";
+import { GIT_ENV, makeFreshRepo, makeRepo, NPM } from "./helpers.mjs";
 
 Object.assign(process.env, GIT_ENV);
 
@@ -317,4 +317,57 @@ test("--pr on a new repo lists runner.json in the commit and brings it in the PR
   assert.match(repo.git("log", "-1", "--format=%B", branch), /- Crear \.agents\/runner\.json con el ejecutor bun/);
   assert.ok(repo.git("show", "--name-only", "--format=", branch).split("\n").includes(".agents/runner.json"));
   assert.equal(repo.exists(".agents/runner.json"), false);
+});
+
+// The hooks folder of a clone is the checkout's: --pr must protect what --here protects.
+const GUARD_CONFIG = ".claude/repo-guard.config.json";
+const GUARD_ONLY = ["--skip", "runner,skills-manager,issue-flow,agent-cloud-kit,skills,topics,agents-md"];
+
+// A repo with origin whose base has the guard at its latest, its options and, if asked, the
+// flow and more committed files.
+function guardedOrigin({ options = {}, flow = false, files = {} } = {}) {
+  const repo = makeRepo({ origin: true });
+  repo.write(".claude/repo-guard.manifest.json", { version: "0.2.0" });
+  repo.write(GUARD_CONFIG, { weakerNetworkIsolation: true, ...options });
+  if (flow) repo.write(".agents/flow.json", {});
+  for (const [path, text] of Object.entries(files)) repo.write(path, text);
+  repo.git("add", ".");
+  repo.git("commit", "-q", "-m", "guard");
+  repo.git("push", "-q", "origin", "main");
+  return repo;
+}
+
+// protectedPaths after `apply --pr` (read from the pushed branch) and after `apply --here`.
+function bothPlaces(repo) {
+  const pr = repo.cli(["apply", "--yes", "--pr", ...GUARD_ONLY], { env: { FAKE_NPM: JSON.stringify({ ...NPM, "@ramon-sg/github-rest": "0.7.0" }) } });
+  assert.equal(pr.status, 0, `${pr.out}\n${pr.err}`);
+  const pushed = remoteHeads(repo).includes(today()) ? JSON.parse(repo.git("show", `origin/${today()}:${GUARD_CONFIG}`)).protectedPaths : "no branch";
+  const here = repo.cli(["apply", "--yes", "--here", ...GUARD_ONLY]);
+  assert.equal(here.status, 0, `${here.out}\n${here.err}`);
+  return { pr: pushed, here: repo.read(GUARD_CONFIG).protectedPaths };
+}
+
+test("--pr adds husky's folder to an existing list, as --here does", () => {
+  const repo = guardedOrigin({ options: { protectedPaths: ["/secrets/**"] } });
+  repo.git("config", "core.hooksPath", ".husky/_");
+  const expected = ["/secrets/**", "/.husky/**"];
+
+  assert.deepEqual(bothPlaces(repo), { pr: expected, here: expected });
+});
+
+test("--pr protects the folder of an absolute core.hooksPath inside the repo, as --here does", () => {
+  const repo = guardedOrigin({ flow: true });
+  repo.git("config", "core.hooksPath", join(repo.main, ".githooks"));
+  const expected = ["/.githooks/**", "/.agents/flow.json", "/.agents/runner.json"];
+
+  assert.deepEqual(bothPlaces(repo), { pr: expected, here: expected });
+});
+
+test("--pr protects a relative core.hooksPath, committed or not on the base, as --here does", () => {
+  for (const files of [{ ".githooks/pre-commit": "#!/bin/sh\n" }, {}]) {
+    const repo = guardedOrigin({ files });
+    repo.git("config", "core.hooksPath", ".githooks");
+
+    assert.deepEqual(bothPlaces(repo), { pr: ["/.githooks/**"], here: ["/.githooks/**"] });
+  }
 });

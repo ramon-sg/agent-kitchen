@@ -10,7 +10,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type Context, FLOW_PACKAGE, type PieceStatus, type Step } from "../piece.js";
-import { dependencyVersion, hooksFolder, isObject, packageManager, readJson } from "../repo.js";
+import { dependencyVersion, isObject, packageManager, readJson, repoHooks } from "../repo.js";
 import { toolVersion } from "../runner-mode.js";
 import { captureTool, compareVersions, isRelease, repoMode, toolText } from "../tools.js";
 import { currentLang, ui } from "../texts/index.js";
@@ -148,12 +148,12 @@ export async function topicsStatus(root: string, coming: string | null): Promise
 
 /**
  * The repo's `pre-push`, where `topics setup` writes its line: the one of `core.hooksPath` if
- * that is inside the repo, else husky's (see hooksFolder).
+ * that is inside the repo, else husky's (see repoHooks).
  * @param root - The repo.
  * @returns The path from the root, whether it exists or not.
  */
 function hookFile(root: string): string {
-  return join(hooksFolder(root) ?? ".husky", "pre-push");
+  return join(repoHooks(root).folders[0] ?? ".husky", "pre-push");
 }
 
 /**

@@ -15,7 +15,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { COMMIT_TITLE as TITLE, prBody } from "./commit-texts.js";
 import { KitError } from "./output.js";
 import { FLOW_CONFIG } from "./piece.js";
-import { configuredHooks, dependencyVersion, readJson } from "./repo.js";
+import { CHECKOUT_KEY, configuredHooks, dependencyVersion, readJson } from "./repo.js";
 import { ui } from "./texts/index.js";
 import { GITHUB_REST, toolVersion } from "./runner-mode.js";
 import { captureToolWithout, isExactVersion, npmLatest, repoMode, toolText } from "./tools.js";
@@ -176,6 +176,8 @@ export function cloneFromOrigin(root: string, base: string): string {
     if (value.ok && value.out !== "") git(clone, ["config", key, value.out]);
   }
   git(clone, ["config", "core.hooksPath", hooksPath(root, clone)]);
+  // The pieces that look at the repo's hook folders look at the checkout's, not the clone's.
+  git(clone, ["config", CHECKOUT_KEY, root]);
   return clone;
 }
 

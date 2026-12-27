@@ -104,8 +104,8 @@ export const es: Catalog = {
       doing: `Instalando claude-repo-guard ${version ?? "(main)"}…`,
       done: `claude-repo-guard ${version ?? "(main)"} instalado: modo auto con sandbox, y un documento de qué protege`,
     }),
-    "guard-update": ({ from, to }) => ({
-      menu: `Actualizar claude-repo-guard ${from ?? "?"} → ${to}`,
+    "guard-update": ({ from, to, protect }) => ({
+      menu: `Actualizar claude-repo-guard ${from ?? "?"} → ${to}${protect.length === 0 ? "" : `: Claude no podrá editar ${protect.join(", ")} (lo cambia una persona)`}`,
       doing: `Actualizando claude-repo-guard de ${from ?? "?"} a ${to}…`,
       done: `claude-repo-guard actualizado de ${from ?? "?"} a ${to}`,
     }),
@@ -385,6 +385,7 @@ de --pr quedan siempre en español.`,
       unknown: "versión desconocida",
       checkNotInstalled: "no instalado (Claude se abre con tus propios permisos)",
       checkWeaker: (config) => `no está activado en ${config}, así que gh falla en el sandbox de macOS: corre npx agent-kitchen apply`,
+      checkUnmapped: (hooks) => `"${hooks}" no se puede poner en protectedPaths (fuera del repo, su raíz o con caracteres de patrón): lo que corre desde ahí no queda protegido`,
       checkUnprotected: (config, paths) => `faltan en protectedPaths de ${config}: ${paths}; corren fuera del sandbox y Claude puede editarlos: corre npx agent-kitchen apply`,
       checkOk: (version) => `${version}, su doctor pasa`,
       checkUnpinnedInRunner: "está instalado, pero .agents/runner.json no lo fija: corre agent-kitchen apply",

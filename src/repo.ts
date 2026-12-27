@@ -39,20 +39,59 @@ export function configuredHooks(root: string): string {
   return git(root, ["config", "--type=path", "--get", "core.hooksPath"]) ?? "";
 }
 
+/** In a clone's git config, the checkout it was made from, whose hooks are the ones to look at. */
+export const CHECKOUT_KEY = "agentkitchen.checkout";
+
+/** The characters a rule of the guard would read as a pattern. */
+const GLOB = /[*?[\]{}\\]/;
+
 /**
- * The folder of the repo where its own hooks live, by `core.hooksPath`. Husky 9 points git at
- * `.husky/_`, generated scripts that run the hooks of `.husky`, so that counts as `.husky`.
- * @param root - The repo.
- * @returns The folder from the root, with `/`, or null if unset, outside the repo or the root itself.
- * @example hooksFolder(root) // ".githooks"
+ * A path with the symlinks of the part of it that exists resolved.
+ * @param path - An absolute path.
+ * @returns The real path.
  */
-export function hooksFolder(root: string): string | null {
-  const configured = configuredHooks(root);
-  if (configured === "") return null;
-  let folder = relative(root, resolve(root, configured));
-  if (basename(folder) === "_" && basename(dirname(folder)) === ".husky") folder = dirname(folder);
-  if (folder === "" || folder === ".." || folder.startsWith(`..${sep}`) || isAbsolute(folder)) return null;
-  return folder.split(sep).join("/");
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
+  }
+}
+
+/** Where the repo's own hooks live, by `core.hooksPath`. */
+export interface Hooks {
+  /** The folders from the root, with `/`: the one configured and, through a symlink, its target. */
+  folders: string[];
+  /** The setting, if it is set and some of it cannot be protected; else null. */
+  unmapped: string | null;
+}
+
+/**
+ * The repo's hook folders. Husky 9 points git at `.husky/_`, generated scripts that run the
+ * hooks of `.husky`, so that counts as `.husky`. A folder outside the repo, the root itself or
+ * one named with pattern characters cannot be protected. In a clone made by `--pr` they are
+ * those of the checkout it came from.
+ * @param root - The repo, its symlinks resolved.
+ * @returns The folders, and what could not be mapped.
+ * @example repoHooks(root).folders // [".githooks"]
+ */
+export function repoHooks(root: string): Hooks {
+  const checkout = git(root, ["config", "--local", "--get", CHECKOUT_KEY]) ?? root;
+  const configured = configuredHooks(checkout);
+  if (configured === "") return { folders: [], unmapped: null };
+  let path = resolve(checkout, configured);
+  if (basename(path) === "_" && basename(dirname(path)) === ".husky") path = dirname(path);
+  const found = new Set<string>();
+  let dropped = false;
+  // As written, as the link inside the real repo, and where the link leads.
+  for (const candidate of [path, join(realPath(dirname(path)), basename(path)), realPath(path)]) {
+    const folder = relative(checkout, candidate);
+    if (folder === ".." || folder.startsWith(`..${sep}`) || isAbsolute(folder)) continue;
+    if (folder === "" || GLOB.test(folder)) dropped = true;
+    else found.add(folder.split(sep).join("/"));
+  }
+  return { folders: [...found], unmapped: dropped || found.size === 0 ? configured : null };
 }
 
 /**

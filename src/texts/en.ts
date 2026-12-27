@@ -104,8 +104,8 @@ export const en: Catalog = {
       doing: `Installing claude-repo-guard ${version ?? "(main)"}…`,
       done: `claude-repo-guard ${version ?? "(main)"} installed: auto mode with sandbox, and a document of what it protects`,
     }),
-    "guard-update": ({ from, to }) => ({
-      menu: `Update claude-repo-guard ${from ?? "?"} → ${to}`,
+    "guard-update": ({ from, to, protect }) => ({
+      menu: `Update claude-repo-guard ${from ?? "?"} → ${to}${protect.length === 0 ? "" : `: Claude will not be able to edit ${protect.join(", ")} (a person changes it)`}`,
       doing: `Updating claude-repo-guard from ${from ?? "?"} to ${to}…`,
       done: `claude-repo-guard updated from ${from ?? "?"} to ${to}`,
     }),
@@ -383,6 +383,7 @@ and the PR of --pr are always in Spanish.`,
       optionsFine: "its options already have what the flow needs",
       noTag: " (GitHub has no version)",
       unknown: "unknown version",
+      checkUnmapped: (hooks) => `"${hooks}" cannot go in protectedPaths (outside the repo, its root or with pattern characters): what runs from there is not protected`,
       checkUnprotected: (config, paths) => `missing from protectedPaths in ${config}: ${paths}; they run outside the sandbox and Claude can edit them: run npx agent-kitchen apply`,
       checkNotInstalled: "not installed (Claude opens with your own permissions)",
       checkWeaker: (config) => `not turned on in ${config}, so gh fails in the macOS sandbox: run npx agent-kitchen apply`,
