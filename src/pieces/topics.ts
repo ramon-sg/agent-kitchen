@@ -137,6 +137,8 @@ async function register(root: string, version: string, flags: string[], lookup =
   } catch {
     found = null;
   }
+  // In the cloud there is no computer to note it in: neither repo nor path.
+  if (isObject(found) && found.status === "cloud") return { report: { status: "cloud", path: "", was: null }, reason: "" };
   if (!isObject(found) || typeof found.status !== "string" || typeof found.path !== "string") return { report: null, reason: silent };
   return { report: { status: found.status, path: found.path, was: typeof found.was === "string" ? found.was : null }, reason: "" };
 }
