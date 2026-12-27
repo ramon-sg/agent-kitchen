@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { checkRunner, chooseRunner, RUNNER_FILE, type Runner, toolCommandText, writeRunnerConfig } from "@ramon-sg/runner";
 import { KitError } from "../output.js";
 import { type Check, type Context, FLOW_PACKAGE, type PieceStatus, SKILLS_MANAGER, SKILLS_MANIFEST, type Step } from "../piece.js";
-import { dependencyEntries, dependencyVersion, ECOSYSTEM_TOOLS, editPackage, isObject, lockfiles, ownDependencies, packageManager, readJson, writeJson } from "../repo.js";
+import { dependencyEntries, dependencyVersion, ECOSYSTEM_TOOLS, editPackage, isObject, lockfiles, ownDependencies, packageManager, readJson, usedInCode, writeJson } from "../repo.js";
 import { CLOUD_CONFIG, CLOUD_PACKAGE, GITHUB_REST, GUARD_MANIFEST, GUARD_PACKAGE, RUNNER_MINIMUMS, runnerLatest, toolVersion } from "../runner-mode.js";
 import { ui } from "../texts/index.js";
 import { compareSemver, isExactVersion, npmLatest, raiseTool, repoMode, setRunner } from "../tools.js";
@@ -348,7 +348,7 @@ function moveCloud(context: Context, version: string): Promise<boolean> {
 
 /** What a legacy repo leaves once its tools are in runner.json. */
 interface Leftovers {
-  /** Ecosystem tools in devDependencies, and also in dependencies at the end of the move (outside it, one there is the repo's own use). */
+  /** Ecosystem tools in devDependencies, and also in dependencies at the end of the move (outside it, one there is the repo's own use); never one the repo's code uses. */
   deps: string[];
   /** Scripts that are only a skills-manager command, run from node_modules or through npx. */
   scripts: string[];
@@ -378,7 +378,7 @@ function leftovers(root: string, can: (pkg: string) => boolean, moving: boolean)
   const tools = mode.kind === "runner" ? mode.tools : {};
   const pkg = readJson(root, "package.json");
   const fields = (moving ? ["dependencies", "devDependencies"] : ["devDependencies"]).map((field) => (isObject(pkg?.[field]) ? pkg[field] : {}));
-  const deps = ECOSYSTEM_TOOLS.filter((name) => fields.some((field) => name in field) && can(name));
+  const deps = ECOSYSTEM_TOOLS.filter((name) => fields.some((field) => name in field) && can(name) && !usedInCode(root, name));
   const scripts = isObject(pkg?.scripts) ? Object.entries(pkg.scripts).filter(([, command]) => typeof command === "string" && SKILLS_RUN.test(command)) : [];
   const ownsScripts = can(SKILLS_MANAGER);
   const cloudVersion = can(CLOUD_PACKAGE) && readJson(root, CLOUD_CONFIG)?.version !== undefined;

@@ -5,7 +5,7 @@
  * pick before any step runs, and then installs the pick with `--select`, so
  * `skills-manager` asks nothing. The first time every skill comes ticked. Later it offers
  * to move the general skills to their catalog's latest tag, and, unticked, the skills a
- * catalog has that the repo does not take yet. The flow's skills move with the flow
+ * catalog has that the repo does not take yet (ticked for the flow's, if it has none of them). The flow's skills move with the flow
  * (pieces/issue-flow.ts), never here.
  *
  * A skill the repo already has as its own (a folder the lock does not know) is replaced
@@ -248,12 +248,17 @@ export async function skillsStatus(root: string, withFlow: boolean): Promise<Pie
   const locked = lockedSkills(root);
   const candidates = await candidatesRead;
   const fresh = (candidates ?? []).filter((candidate) => locked[candidate.name] === undefined);
-  if (fresh.length > 0) {
-    const skills: SkillPick = { candidates: fresh, picked: [], replace: [] };
-    steps.push({ piece: NAME, checked: false, downloads: [await skillsManagerSpec(root)], text: { kind: "skills-add", names: fresh.map((candidate) => candidate.name) }, skills, run: (context) => install(context, skills) });
+  const spec = await skillsManagerSpec(root);
+  // A repo whose skills came before the flow has none of the flow's, and the flow does not work without them: those come ticked.
+  const flowMissing = catalogSkills(root, FLOW_CATALOG).length === 0;
+  for (const checked of [true, false]) {
+    const offered = fresh.filter((candidate) => (flowMissing && candidate.catalog === FLOW_CATALOG) === checked);
+    if (offered.length === 0) continue;
+    const skills: SkillPick = { candidates: offered, picked: checked ? offered.map((candidate) => candidate.id) : [], replace: [] };
+    steps.push({ piece: NAME, checked, downloads: [spec], text: { kind: "skills-add", names: offered.map((candidate) => candidate.name) }, skills, run: (context) => install(context, skills) });
   }
   const count = manifestCatalogs(root).reduce((total, source) => total + catalogSkills(root, source.catalog).length, 0);
-  const behind = steps.filter((step) => step.checked).length;
+  const behind = steps.filter((step) => step.text.kind === "skills-update").length;
   const unread = candidates === null ? said.catalogsUnread : "";
   const missing = skillsLink(root).kind;
   const unlinked = missing === "whole" || missing === "some";
