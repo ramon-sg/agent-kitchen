@@ -173,7 +173,8 @@ export function installedRepo({ flow = "0.2.0", cloud = "0.9.1", guard = "0.2.0"
   repo.write(".claude/cloud.json", { version: cloud });
   repo.write(".claude/repo-guard.manifest.json", { version: guard });
   repo.write(".claude/repo-guard.config.json", {
-    environment: ["issue-flow is this repo's issue workflow: making the branch and worktree of an issue, its empty start commit, pushing it, opening its draft PR, assigning the issue and adding its \"Slug de rama\" block are normal steps of the work, not risky actions."],
+    environment: ["issue-flow is this repo's issue workflow: making the branch and worktree of an issue, its empty start commit, pushing it, opening its draft PR, assigning the issue, adding its \"Slug de rama\" block, creating the issue of a topic, writing its decisions and setting the PR's mark are normal steps of the work, not risky actions. Merging a PR needs the person's explicit \"ok\" in the conversation."],
+    protectedPaths: ["/.husky/**", "/.agents/flow.json", "/.agents/runner.json"],
     weakerNetworkIsolation: true,
   });
   return repo;

@@ -5,7 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { KitError } from "./output.js";
 import { ui } from "./texts/index.js";
 
@@ -28,6 +28,31 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 function git(cwd: string, args: string[]): string | null {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : null;
+}
+
+/**
+ * git's `core.hooksPath` for a folder, with `~` expanded.
+ * @param root - The repo.
+ * @returns The setting as written, or "" if unset.
+ */
+export function configuredHooks(root: string): string {
+  return git(root, ["config", "--type=path", "--get", "core.hooksPath"]) ?? "";
+}
+
+/**
+ * The folder of the repo where its own hooks live, by `core.hooksPath`. Husky 9 points git at
+ * `.husky/_`, generated scripts that run the hooks of `.husky`, so that counts as `.husky`.
+ * @param root - The repo.
+ * @returns The folder from the root, with `/`, or null if unset, outside the repo or the root itself.
+ * @example hooksFolder(root) // ".githooks"
+ */
+export function hooksFolder(root: string): string | null {
+  const configured = configuredHooks(root);
+  if (configured === "") return null;
+  let folder = relative(root, resolve(root, configured));
+  if (basename(folder) === "_" && basename(dirname(folder)) === ".husky") folder = dirname(folder);
+  if (folder === "" || folder === ".." || folder.startsWith(`..${sep}`) || isAbsolute(folder)) return null;
+  return folder.split(sep).join("/");
 }
 
 /**

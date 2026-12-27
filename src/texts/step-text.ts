@@ -29,7 +29,7 @@ export type StepText =
   | { kind: "cloud-update"; from: MaybeVersion; to: string; config: string }
   | { kind: "guard-install"; version: MaybeVersion }
   | { kind: "guard-update"; from: MaybeVersion; to: string }
-  | { kind: "guard-adjust" }
+  | { kind: "guard-adjust"; protect: string[] }
   | { kind: "skills-install"; count: number; catalogs: string[] }
   | { kind: "skills-update"; catalog: string; from: string; to: string; names: string[] }
   | { kind: "skills-add"; names: string[] }

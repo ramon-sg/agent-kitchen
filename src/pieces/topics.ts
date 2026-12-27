@@ -7,11 +7,10 @@
  * asks `setup --dry-run` what is still missing, and reads the hooks and workflows itself, so
  * nothing depends on the words of `kept`.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join } from "node:path";
 import { type Check, type Context, FLOW_PACKAGE, type PieceStatus, type Step } from "../piece.js";
-import { dependencyVersion, isObject, packageManager, readJson } from "../repo.js";
+import { dependencyVersion, hooksFolder, isObject, packageManager, readJson } from "../repo.js";
 import { toolVersion } from "../runner-mode.js";
 import { captureTool, compareVersions, isRelease, repoMode, toolText } from "../tools.js";
 import { currentLang, ui } from "../texts/index.js";
@@ -149,18 +148,12 @@ export async function topicsStatus(root: string, coming: string | null): Promise
 
 /**
  * The repo's `pre-push`, where `topics setup` writes its line: the one of `core.hooksPath` if
- * that is inside the repo, else husky's. Husky 9 points git at `.husky/_`, generated scripts
- * that run the hook of `.husky`.
+ * that is inside the repo, else husky's (see hooksFolder).
  * @param root - The repo.
  * @returns The path from the root, whether it exists or not.
  */
 function hookFile(root: string): string {
-  const husky = join(".husky", "pre-push");
-  const configured = spawnSync("git", ["config", "--type=path", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" }).stdout?.trim() ?? "";
-  if (configured === "") return husky;
-  const inside = relative(root, resolve(root, configured));
-  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside) || inside === join(".husky", "_")) return husky;
-  return join(inside, "pre-push");
+  return join(hooksFolder(root) ?? ".husky", "pre-push");
 }
 
 /**

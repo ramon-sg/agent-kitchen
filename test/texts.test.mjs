@@ -30,7 +30,7 @@ const SAMPLES = [
   { kind: "cloud-update", from: "1.0.0", to: "1.1.0", config: ".claude/cloud.json" },
   { kind: "guard-install", version: "0.5.0" },
   { kind: "guard-update", from: null, to: "0.5.1" },
-  { kind: "guard-adjust" },
+  { kind: "guard-adjust", protect: ["/.githooks/**"] },
   { kind: "skills-install", count: 6, catalogs: ["ramon-sg/issue-flow", "ramon-sg/agent-skills"] },
   { kind: "skills-update", catalog: "ramon-sg/agent-skills", from: "v0.1.0", to: "0.2.0", names: ["code-audit"] },
   { kind: "skills-add", names: ["planning"] },
@@ -94,7 +94,7 @@ test("a plain step prints its start, says it is still running while it takes, an
 test("a failed step ends with its order and how long it took; with the tools' output shown it does not tick", async () => {
   const { lines, out } = captured();
   const progress = plainProgress(out, { ticks: false, tickMs: 5, now: () => 0 });
-  const step = { kind: "guard-adjust" };
+  const step = { kind: "guard-adjust", protect: [] };
 
   progress.start(step);
   await sleep(25);

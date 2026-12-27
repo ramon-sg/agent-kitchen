@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { CANDIDATES, installedRepo, makeFreshRepo, makeRepo, NPM, npmCloud } from "./helpers.mjs";
 
 const ALL_SKILLS = CANDIDATES.map((candidate) => candidate.id).join(",");
@@ -180,7 +181,7 @@ test("a guard at the latest without the flow's options gets them, at its own ver
   const r = repo.cli(["--yes"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /✓ claude-repo-guard ajustado a lo que necesita el flujo de issues/);
+  assert.match(r.out, /✓ claude-repo-guard ajustado a lo que necesita el repo/);
   assert.match(r.out, /· rama de integración staging/);
   const guard = repo.read(".claude/repo-guard.config.json");
   assert.deepEqual(guard.allowedDomains, ["example.com"]);
@@ -730,3 +731,130 @@ for (const [name, setup] of [
     assert.doesNotMatch(r.out, /la corrida real creará/);
   });
 }
+
+const AGENTS_FILES = ["/.agents/flow.json", "/.agents/runner.json"];
+const GUARD_CONFIG = ".claude/repo-guard.config.json";
+const GUARD_ONLY = ["--skip", "runner,skills-manager,issue-flow,agent-cloud-kit,skills,topics,agents-md"];
+
+// A repo with the guard at its latest and no issue flow; `options` are the guard's.
+function guardRepo(options = {}, hooks = null) {
+  const repo = makeRepo();
+  repo.write(".claude/repo-guard.manifest.json", { version: "0.2.0" });
+  repo.write(GUARD_CONFIG, { weakerNetworkIsolation: true, ...options });
+  if (hooks !== null) repo.git("config", "core.hooksPath", hooks);
+  return repo;
+}
+
+// What apply leaves in protectedPaths.
+function protectedAfter(repo, args = []) {
+  const r = repo.cli(["apply", "--yes", ...GUARD_ONLY, ...args]);
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  return repo.read(GUARD_CONFIG).protectedPaths;
+}
+
+test("without the flow, the guard gets core.hooksPath's folder, and a second apply changes nothing", () => {
+  const repo = guardRepo({}, ".githooks");
+
+  const dry = repo.cli(["apply", "--dry-run", ...GUARD_ONLY]);
+  const first = repo.cli(["apply", "--yes", ...GUARD_ONLY]);
+  const written = readFileSync(join(repo.main, GUARD_CONFIG), "utf8");
+  const second = repo.cli(["apply", "--yes", ...GUARD_ONLY]);
+
+  assert.match(dry.out, /\[x\] Ajustar claude-repo-guard: Claude no podrá editar \/\.githooks\/\*\* \(lo cambia una persona\)/);
+  assert.equal(first.status, 0, first.err);
+  assert.match(first.out, /· Claude no puede editar \/\.githooks\/\*\*/);
+  assert.deepEqual(repo.read(GUARD_CONFIG).protectedPaths, ["/.githooks/**"]);
+  assert.equal(second.status, 0, second.err);
+  assert.deepEqual(repo.calls(), []);
+  assert.equal(readFileSync(join(repo.main, GUARD_CONFIG), "utf8"), written);
+});
+
+test("the protection is said in English too", () => {
+  const repo = guardRepo({}, ".githooks");
+
+  const r = repo.cli(["apply", "--dry-run", "--lang", "en", ...GUARD_ONLY]);
+
+  assert.match(r.out, /Adjust claude-repo-guard: Claude will not be able to edit \/\.githooks\/\*\* \(a person changes it\)/);
+});
+
+test("with the flow, the guard protects the hooks folder and the flow's two files, not .husky", () => {
+  const repo = guardRepo({}, ".githooks");
+  repo.write(".agents/flow.json", {});
+
+  assert.deepEqual(protectedAfter(repo), ["/.githooks/**", ...AGENTS_FILES]);
+});
+
+test("with the flow and no core.hooksPath, a missing list starts with the guard's default", () => {
+  const repo = guardRepo();
+  repo.write(".agents/flow.json", {});
+
+  assert.deepEqual(protectedAfter(repo), ["/.husky/**", ...AGENTS_FILES]);
+});
+
+test("without the flow and core.hooksPath, protectedPaths is not written", () => {
+  for (const repo of [guardRepo(), guardRepo({}, join(tmpdir(), "hooks-elsewhere"))]) assert.equal(protectedAfter(repo), undefined);
+});
+
+test("husky's generated .husky/_ counts as .husky", () => {
+  assert.deepEqual(protectedAfter(guardRepo({}, ".husky/_")), ["/.husky/**"]);
+});
+
+test("the repo's entries stay, only what is missing is added, and .husky is not forced on a list", () => {
+  const repo = guardRepo({ protectedPaths: ["/secrets/**", "/.agents/flow.json"] });
+  repo.write(".agents/flow.json", {});
+
+  assert.deepEqual(protectedAfter(repo), ["/secrets/**", "/.agents/flow.json", "/.agents/runner.json"]);
+});
+
+test("an entry that covers a path counts as that path", () => {
+  const protectedPaths = ["/tools/**", "/.agents/**"];
+  const repo = guardRepo({ protectedPaths }, "tools/hooks");
+  repo.write(".agents/flow.json", {});
+
+  assert.deepEqual(protectedAfter(repo), protectedPaths);
+});
+
+test("an older sentence of ours in the guard's environment is replaced in place", () => {
+  const older = "issue-flow is this repo's issue workflow: an older sentence.";
+  const repo = guardRepo({ environment: ["first of the repo", older, "last of the repo"] });
+  repo.write(".agents/flow.json", {});
+
+  protectedAfter(repo);
+  const environment = repo.read(GUARD_CONFIG).environment;
+
+  assert.equal(environment.length, 3);
+  assert.equal(environment[0], "first of the repo");
+  assert.equal(environment[2], "last of the repo");
+  assert.match(environment[1], /creating the issue of a topic, writing its decisions and setting the PR's mark/);
+  assert.match(environment[1], /Merging a PR needs the person's explicit "ok" in the conversation\./);
+});
+
+test("when the flow is installed in this run, the step already says the flow's files are protected", () => {
+  const repo = guardRepo();
+
+  const r = repo.cli(["apply", "--dry-run", "--skip", "runner,skills-manager,agent-cloud-kit,skills,topics,agents-md"]);
+
+  assert.match(r.out, /Ajustar claude-repo-guard: Claude no podrá editar \/\.husky\/\*\*, \/\.agents\/flow\.json, \/\.agents\/runner\.json/);
+});
+
+test("doctor fails while protectedPaths lacks the core.hooksPath folder, and passes after apply", () => {
+  const repo = guardRepo({}, ".githooks");
+
+  const before = repo.cli(["doctor"]);
+  protectedAfter(repo);
+  const after = repo.cli(["doctor"]);
+
+  assert.equal(before.status, 1);
+  assert.match(before.out, /✗ claude-repo-guard: protectedPaths: .*\/\.githooks\/\*\*.*agent-kitchen apply/);
+  assert.doesNotMatch(after.out, /protectedPaths/);
+});
+
+test("doctor counts the guard's default as protecting .husky, and still asks for the flow's files", () => {
+  const repo = guardRepo({}, ".husky/_");
+  const plain = repo.cli(["doctor"]);
+  repo.write(".agents/flow.json", {});
+  const withFlow = repo.cli(["doctor"]);
+
+  assert.doesNotMatch(plain.out, /protectedPaths/);
+  assert.match(withFlow.out, /✗ claude-repo-guard: protectedPaths: .*\/\.agents\/flow\.json, \/\.agents\/runner\.json/);
+});

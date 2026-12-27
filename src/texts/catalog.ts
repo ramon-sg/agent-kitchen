@@ -296,6 +296,7 @@ export interface Catalog {
       sandbox: (command: string) => string;
       failed: (command: string) => string;
       explainsFlow: string;
+      protects: (paths: string) => string;
       integration: (branch: string) => string;
       weaker: (option: string) => string;
       optionsFine: string;
@@ -303,6 +304,7 @@ export interface Catalog {
       unknown: string;
       checkNotInstalled: string;
       checkWeaker: (config: string) => string;
+      checkUnprotected: (config: string, paths: string) => string;
       checkOk: (version: string) => string;
       /** In runner mode, with its manifest but no entry in `.agents/runner.json`. */
       checkUnpinnedInRunner: string;
