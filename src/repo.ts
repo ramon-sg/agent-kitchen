@@ -4,7 +4,7 @@
  * package manager.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { KitError } from "./output.js";
 import { ui } from "./texts/index.js";
@@ -59,19 +59,40 @@ function realPath(path: string): string {
   }
 }
 
+/**
+ * Husky's generated `.husky/_` as the `.husky` it runs.
+ * @param path - A path.
+ * @returns `.husky` for `.husky/_`, else the path.
+ */
+function huskyFolder(path: string): string {
+  return basename(path) === "_" && basename(dirname(path)) === ".husky" ? dirname(path) : path;
+}
+
+/**
+ * Whether some part of a folder of the repo is a symlink, dangling or not.
+ * @param root - The repo.
+ * @param folder - The folder from the root.
+ * @returns True if one of its components is a link.
+ */
+function throughLink(root: string, folder: string): boolean {
+  return folder.split(sep).some((_, index, parts) => lstatSync(join(root, ...parts.slice(0, index + 1)), { throwIfNoEntry: false })?.isSymbolicLink() === true);
+}
+
 /** Where the repo's own hooks live, by `core.hooksPath`. */
 export interface Hooks {
   /** The folders from the root, with `/`: the one configured and, through a symlink, its target. */
   folders: string[];
-  /** The setting, if it is set and some of it cannot be protected; else null. */
+  /** The setting, if it is set and some of it may not be protected; else null. */
   unmapped: string | null;
 }
 
 /**
  * The repo's hook folders. Husky 9 points git at `.husky/_`, generated scripts that run the
  * hooks of `.husky`, so that counts as `.husky`. A folder outside the repo, the root itself or
- * one named with pattern characters cannot be protected. In a clone made by `--pr` they are
- * those of the checkout it came from.
+ * one named with pattern characters cannot be protected. Through a symlink, the link and its
+ * target are protected, but a rule may not cover it all (the link replaced, a chain, a target
+ * outside), so it is reported too. In a clone made by `--pr` they are those of the checkout it
+ * came from.
  * @param root - The repo, its symlinks resolved.
  * @returns The folders, and what could not be mapped.
  * @example repoHooks(root).folders // [".githooks"]
@@ -80,18 +101,20 @@ export function repoHooks(root: string): Hooks {
   const checkout = git(root, ["config", "--local", "--get", CHECKOUT_KEY]) ?? root;
   const configured = configuredHooks(checkout);
   if (configured === "") return { folders: [], unmapped: null };
-  let path = resolve(checkout, configured);
-  if (basename(path) === "_" && basename(dirname(path)) === ".husky") path = dirname(path);
+  const path = huskyFolder(resolve(checkout, configured));
   const found = new Set<string>();
-  let dropped = false;
+  let partial = false;
   // As written, as the link inside the real repo, and where the link leads.
   for (const candidate of [path, join(realPath(dirname(path)), basename(path)), realPath(path)]) {
-    const folder = relative(checkout, candidate);
+    const folder = relative(checkout, huskyFolder(candidate));
     if (folder === ".." || folder.startsWith(`..${sep}`) || isAbsolute(folder)) continue;
-    if (folder === "" || GLOB.test(folder)) dropped = true;
-    else found.add(folder.split(sep).join("/"));
+    if (folder === "" || GLOB.test(folder)) partial = true;
+    else {
+      if (throughLink(checkout, folder)) partial = true;
+      found.add(folder.split(sep).join("/"));
+    }
   }
-  return { folders: [...found], unmapped: dropped || found.size === 0 ? configured : null };
+  return { folders: [...found], unmapped: partial || found.size === 0 ? configured : null };
 }
 
 /**

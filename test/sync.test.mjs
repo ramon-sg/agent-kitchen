@@ -922,3 +922,31 @@ test("updating the guard names the paths Claude can no longer edit", () => {
   assert.match(es.out, /Actualizar claude-repo-guard 0\.1\.0 → 0\.2\.0: Claude no podrá editar \/\.githooks\/\*\* \(lo cambia una persona\)/);
   assert.match(en.out, /Update claude-repo-guard 0\.1\.0 → 0\.2\.0: Claude will not be able to edit \/\.githooks\/\*\* \(a person changes it\)/);
 });
+
+test("a link to husky's generated folder protects .husky", () => {
+  const repo = guardRepo({}, ".githooks");
+  mkdirSync(join(repo.main, ".husky", "_"), { recursive: true });
+  symlinkSync(join(".husky", "_"), join(repo.main, ".githooks"));
+
+  assert.deepEqual(protectedAfter(repo), ["/.githooks/**", "/.husky/**"]);
+});
+
+test("doctor notes a hooks path that goes through a symlink, also once it is protected", () => {
+  const links = {
+    "the folder, to another in the repo": [".githooks", [["tools", ".githooks"]]],
+    "a parent of the folder": ["linked/hooks", [["tools", "linked"]]],
+    "the folder, to outside the repo": [".githooks", [[tmpdir(), ".githooks"]]],
+    "the folder, to nothing yet": [".githooks", [["missing", ".githooks"]]],
+  };
+  for (const [name, [hooks, made]] of Object.entries(links)) {
+    const repo = guardRepo({}, hooks);
+    mkdirSync(join(repo.main, "tools", "hooks"), { recursive: true });
+    for (const [target, link] of made) symlinkSync(target, join(repo.main, link));
+
+    protectedAfter(repo);
+    const r = repo.cli(["doctor"]);
+
+    assert.match(r.out, /· claude-repo-guard: core\.hooksPath: .*symlink.*carpeta real/, name);
+    assert.doesNotMatch(r.out, /✗ claude-repo-guard: protectedPaths/, name);
+  }
+});
