@@ -25,6 +25,9 @@ const SETUP_SINCE = "0.8.0";
 /** Where a repo keeps its topics. */
 const FOLDER = "docs/topics";
 
+/** A line that runs the flow's `topics check` and is not a comment, as `topics setup` tells its own. */
+const OUR_LINE = new RegExp(String.raw`^(?![ \t]*#).*${FLOW_PACKAGE}@[^\s"']+.*\btopics check\b`, "m");
+
 /** The linters whose repos the lint plugin is for, and the plugin. */
 const LINTERS = ["oxlint", "eslint"];
 const PLUGIN = "@ramon-sg/eslint-plugin";
@@ -89,16 +92,17 @@ async function setup(root: string, version: string, flags: string[], lookup = fa
 }
 
 /**
- * Runs `topics setup` with the flow the repo has by then: not when its install or update was
- * left out or failed.
+ * Runs `topics setup` with the flow the repo has by then. When its install or update was left
+ * out or failed, nothing is set up, so the step fails: it must not read as done, nor go into
+ * the commit.
  * @param context - Where it runs.
- * @returns Whether it worked, or true if the repo cannot set topics up.
+ * @returns Whether it worked.
  */
 async function prepare(context: Context): Promise<boolean> {
   const version = pinnedFlow(context.root);
   if (!canSetUp(version)) {
-    context.note(ui.pieces.topics.skipped(SETUP_SINCE));
-    return true;
+    context.fail(ui.pieces.topics.skipped(SETUP_SINCE));
+    return false;
   }
   const { report, output, failed } = await setup(context.root, version, []);
   if (report === null) {
@@ -144,29 +148,41 @@ export async function topicsStatus(root: string, coming: string | null): Promise
 }
 
 /**
- * The folders whose files are the repo's hooks: `core.hooksPath` if it is inside the repo,
- * else `.husky`. Husky points `core.hooksPath` at `.husky/_`, whose hooks call the ones in `.husky`.
+ * The repo's `pre-push`, where `topics setup` writes its line: the one of `core.hooksPath` if
+ * that is inside the repo, else husky's. Husky 9 points git at `.husky/_`, generated scripts
+ * that run the hook of `.husky`.
  * @param root - The repo.
- * @returns The folders, relative to the repo.
+ * @returns The path from the root, whether it exists or not.
  */
-function hookFolders(root: string): string[] {
+function hookFile(root: string): string {
+  const husky = join(".husky", "pre-push");
   const configured = spawnSync("git", ["config", "--type=path", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" }).stdout?.trim() ?? "";
-  if (configured === "") return [".husky"];
+  if (configured === "") return husky;
   const inside = relative(root, resolve(root, configured));
-  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return [".husky"];
-  return inside === join(".husky", "_") ? [inside, ".husky"] : [inside];
+  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside) || inside === join(".husky", "_")) return husky;
+  return join(inside, "pre-push");
 }
 
 /**
- * Whether some file of a folder has a line that runs the flow's `topics check`.
+ * The repo's workflows.
  * @param root - The repo.
- * @param folder - The folder, relative to the repo.
- * @returns False too if there is no such folder.
+ * @returns Their paths from the root; none without the folder.
  */
-function runsCheck(root: string, folder: string): boolean {
-  const path = join(root, folder);
-  if (!existsSync(path) || !statSync(path).isDirectory()) return false;
-  return readdirSync(path).map((name) => join(path, name)).some((file) => existsSync(file) && statSync(file).isFile() && readFileSync(file, "utf8").split("\n").some((line) => line.includes(`${FLOW_PACKAGE}@`) && line.includes("topics check")));
+function workflows(root: string): string[] {
+  const folder = join(".github", "workflows");
+  if (!existsSync(join(root, folder))) return [];
+  return readdirSync(join(root, folder)).filter((name) => /\.ya?ml$/.test(name)).map((name) => join(folder, name));
+}
+
+/**
+ * Whether a file has a line that runs the flow's `topics check` and is not a comment.
+ * @param root - The repo.
+ * @param path - The file, relative to the repo.
+ * @returns False too if there is no such file.
+ */
+function runsCheck(root: string, path: string): boolean {
+  const file = join(root, path);
+  return existsSync(file) && statSync(file).isFile() && OUR_LINE.test(readFileSync(file, "utf8"));
 }
 
 /**
@@ -205,7 +221,7 @@ export async function topicsChecks(root: string): Promise<Check[]> {
   if (!hasTopics(root)) return [];
   const said = ui.pieces.topics;
   const checks: Check[] = [await setupCheck(root)];
-  if (!hookFolders(root).some((folder) => runsCheck(root, folder))) checks.push({ name: `${NAME}: hook`, status: "info", detail: said.checkNoHook });
-  if (!runsCheck(root, join(".github", "workflows"))) checks.push({ name: `${NAME}: CI`, status: "info", detail: said.checkNoCi });
+  if (!runsCheck(root, hookFile(root))) checks.push({ name: `${NAME}: hook`, status: "info", detail: said.checkNoHook });
+  if (!workflows(root).some((path) => runsCheck(root, path))) checks.push({ name: `${NAME}: CI`, status: "info", detail: said.checkNoCi });
   return [...checks, ...linterChecks(root)];
 }

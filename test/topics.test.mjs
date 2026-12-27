@@ -96,7 +96,9 @@ test("if issue-flow's update fails, the step says it prepared nothing", () => {
   const r = apply(repo, undefined, { FAKE_FLOW_APPLY_ERROR: "nope" });
 
   assert.equal(r.status, 1);
-  assert.match(r.out, /· no se preparó: el repo no tiene issue-flow 0\.8\.0 o superior/);
+  assert.doesNotMatch(r.out, /✓ Temas preparados/);
+  assert.match(r.out, /✗ Falló: Preparar los temas/);
+  assert.match(r.err, /no se preparó: el repo no tiene issue-flow 0\.8\.0 o superior/);
   assert.deepEqual(setups(repo), []);
 });
 
@@ -268,4 +270,90 @@ test("doctor notes how to add the lint rules to a repo with Oxlint or ESLint, an
     else assert.match(r.out, expected);
     assert.equal(readFileSync(join(repo.main, ".oxlintrc.json"), "utf8"), "{}\n");
   }
+});
+
+test("doctor counts as the hook only its pre-push, and as CI only a workflow, never a comment", () => {
+  const comment = `# ${LINE}`;
+  const cases = {
+    "only in pre-commit": { files: { ".husky/pre-commit": LINE, ".husky/pre-push": "npm test\nexit 0\n" }, hook: true, ci: false },
+    "a pre-push that ends in exit 0": { files: { ".husky/pre-push": "npm test\nexit 0\n" }, hook: true, ci: false },
+    "a commented line in the pre-push": { files: { ".husky/pre-push": `  ${comment}` }, hook: true, ci: false },
+    "a commented line in the workflow": { files: { ".husky/pre-push": LINE, ".github/workflows/topics.yml": `      ${comment}` }, hook: false, ci: true },
+    "a file that is no workflow": { files: { ".husky/pre-push": LINE, ".github/workflows/topics.yml": "name: other\n", ".github/workflows/topics.yml.bak": LINE }, hook: false, ci: true },
+    "a .yaml workflow": { files: { ".husky/pre-push": LINE, ".github/workflows/topics.yml": "name: other\n", ".github/workflows/ci.yaml": `      - run: ${LINE}` }, hook: false, ci: false },
+  };
+  for (const [name, { files, hook, ci }] of Object.entries(cases)) {
+    const repo = topicsRepo({ topics: true });
+    repo.write(".github/workflows/topics.yml", `      - run: ${LINE}`);
+    for (const [path, text] of Object.entries(files)) repo.write(path, text);
+
+    const r = doctor(repo);
+
+    assert.equal(/· topics: hook:/.test(r.out), hook, `${name}: ${r.out}`);
+    assert.equal(/· topics: CI:/.test(r.out), ci, `${name}: ${r.out}`);
+  }
+});
+
+test("doctor does not fail for what setup keeps as it is, and notes it", () => {
+  const repo = topicsRepo({ topics: true });
+  repo.write(".husky/pre-commit", LINE);
+  repo.write(".husky/pre-push", "npm test\nexit 0\n");
+  repo.write(".github/workflows/topics.yml", `# ${LINE}`);
+
+  const r = doctor(repo);
+
+  assert.deepEqual(topicsLines(r.out).map((line) => line.split(":").slice(0, 2).join(":")), ["✓ topics: al día", "· topics: hook", "· topics: CI"]);
+});
+
+test("--pieces lists topics only where the repo can have it, or has decided on it", async () => {
+  const { pieceChoices } = await import("../dist/commands/sync.js");
+  const offered = { name: "topics", installed: false };
+  const installed = { name: "topics", installed: true };
+  const flow = { name: "issue-flow", installed: true };
+
+  const without = pieceChoices(null, [flow]);
+  assert.ok(!without.names.includes("topics"));
+  assert.ok(without.names.includes("skills"));
+  assert.deepEqual(without.ticked, ["issue-flow"]);
+
+  assert.ok(pieceChoices(null, [flow, offered]).names.includes("topics"));
+  assert.ok(!pieceChoices(null, [flow, offered]).ticked.includes("topics"));
+  assert.ok(pieceChoices(null, [installed]).ticked.includes("topics"));
+  for (const value of [true, false]) {
+    const kept = pieceChoices({ pieces: { topics: value }, raw: {}, warnings: [] }, [flow]);
+    assert.ok(kept.names.includes("topics"));
+    assert.equal(kept.ticked.includes("topics"), value);
+  }
+});
+
+test("--skip topics leaves it out of the run, without a decision", () => {
+  const repo = topicsRepo();
+
+  const r = apply(repo, ["--yes", ONLY[0], `${ONLY[1]},topics`]);
+
+  assert.equal(r.status, 0, r.err);
+  assert.doesNotMatch(r.out, /topics|[Tt]emas/);
+  assert.deepEqual(setups(repo), []);
+  assert.ok(!existsSync(join(repo.main, "docs/topics")));
+  assert.ok(!existsSync(join(repo.main, ".agents/kitchen.json")));
+});
+
+test("--pr sets topics up in the clone, and its commit carries the files and the step", () => {
+  const repo = makeRepo({ origin: true });
+  repo.write(".agents/runner.json", { runner: "bun", tools: { [FLOW]: "0.8.0", "@ramon-sg/github-rest": "0.7.0" } });
+  repo.write(".agents/flow.json", {});
+  repo.git("add", ".agents");
+  repo.git("commit", "-q", "-m", "runner");
+  repo.git("push", "-q", "origin", "main");
+
+  const r = apply(repo, ["--yes", "--pr", ...ONLY]);
+
+  assert.equal(r.status, 0, `${r.out}\n${r.err}`);
+  const branch = /refs\/heads\/(chore\/\S+)/.exec(repo.git("ls-remote", "--heads", "origin"))?.[1];
+  repo.git("fetch", "-q", "origin", branch);
+  const commit = repo.git("show", "--name-only", "--format=%B", "FETCH_HEAD");
+  assert.match(commit, /Preparar los temas con issue-flow 0\.8\.0/);
+  assert.match(commit, /^docs\/topics\/README\.md$/m);
+  assert.match(commit, /^\.github\/workflows\/topics\.yml$/m);
+  assert.ok(!existsSync(join(repo.main, "docs/topics")));
 });

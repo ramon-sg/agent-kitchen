@@ -196,7 +196,22 @@ export function commitLabels(done: Pick<Step, "text">[], wrote: boolean, runner:
 }
 
 /**
- * Asks which pieces the repo uses and writes the answer for every decidable piece.
+ * The pieces `--pieces` asks about, and those ticked at the start. Topics is left out where the
+ * repo cannot have it yet and has not decided on it: an unticked box would write a no, and the
+ * piece would never show as new.
+ * @param saved - What was read, or null if there is no file.
+ * @param statuses - What each piece found.
+ * @returns The names to list, and the ticked ones.
+ * @example pieceChoices(null, []).names // ["issue-flow", "agent-cloud-kit", "claude-repo-guard", "skills", "agents-md"]
+ */
+export function pieceChoices(saved: Saved | null, statuses: Pick<PieceStatus, "name" | "installed">[]): { names: string[]; ticked: string[] } {
+  const names = DECIDABLE.filter((name) => name !== TOPICS || saved?.pieces[name] !== undefined || statuses.some((status) => status.name === name));
+  const ticked = names.filter((name) => saved?.pieces[name] === true || (saved?.pieces[name] === undefined && statuses.some((status) => status.name === name && status.installed)));
+  return { names, ticked };
+}
+
+/**
+ * Asks which pieces the repo uses and writes the answer for each one asked about.
  * @param root - The repo.
  * @param saved - What was read, or null if there is no file.
  * @param commits - Whether the run ends in a PR.
@@ -207,10 +222,10 @@ async function choosePieces(root: string, saved: Saved | null, commits: boolean,
   out.stdout(`${ui.checking}\n`);
   // No skip here: an installed, undecided piece passed in --skip still starts ticked.
   const statuses = await statusesOf(root, []);
-  const ticked = DECIDABLE.filter((name) => saved?.pieces[name] === true || (saved?.pieces[name] === undefined && statuses.some((status) => status.name === name && status.installed)));
-  const picked = await askPieces(DECIDABLE, ticked);
+  const { names, ticked } = pieceChoices(saved, statuses);
+  const picked = await askPieces(names, ticked);
   if (picked === null) return false;
-  writeDecisions(root, Object.fromEntries(DECIDABLE.map((name) => [name, picked.includes(name)])), saved?.raw ?? {});
+  writeDecisions(root, Object.fromEntries(names.map((name) => [name, picked.includes(name)])), saved?.raw ?? {});
   out.stdout(savedMessage(commits));
   return true;
 }

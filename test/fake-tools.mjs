@@ -11,8 +11,9 @@
 //    prints FAKE_FLOW_APPLY_OUT instead, or FAKE_FLOW_APPLY_ERROR on stderr and exits 1.
 //    Before 0.3.0 it does not know apply.
 //    `topics setup` writes, if missing, docs/topics/README.md, .github/workflows/topics.yml and
-//    one line at the end of an existing .husky/pre-push (without it, `kept` says so), and prints
-//    its --json; with --dry-run it writes nothing. FAKE_TOPICS_ERROR goes to stderr and exits 1;
+//    one line at the end of the repo's pre-push (core.hooksPath's if inside the repo and not
+//    husky's `_`, else .husky's), and prints its --json. Like the real one, `kept` names what it
+//    leaves alone: no pre-push, one that ends in exit or exec, and a topics.yml without the check. with --dry-run it writes nothing. FAKE_TOPICS_ERROR goes to stderr and exits 1;
 //    FAKE_TOPICS_OUT is printed instead.
 //  - agent-cloud-kit init writes .claude/cloud.json at its version.
 //  - claude-repo-guard, like the real one, installs with apply from 0.5.0 (and on main) and with
@@ -44,6 +45,7 @@
 // Any npx call whose arguments contain FAKE_FAIL exits 1, saying so on stderr. A download
 // ahead of a step (`npx --package <spec>`) does nothing. Every other npx call prints
 // FAKE_SAY, if set, as a tool's own output would be.
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { effectiveRunner, readRunnerConfig, setTool, toolCommandText, writeRunnerConfig, writeScripts } from "@ramon-sg/runner";
@@ -209,13 +211,23 @@ if (spec.startsWith("@ramon-sg/issue-flow@")) {
       mkdirSync(dirname(join(cwd, path)), { recursive: true });
       writeFileSync(join(cwd, path), text);
     };
+    // A line that runs the check and is not a comment, as the real one tells its own.
+    const ours = /^(?![ \t]*#).*@ramon-sg\/issue-flow@[^\s"']+.*\btopics check\b/m;
     create("docs/topics/README.md", "# Topics\n");
+    const workflow = join(cwd, ".github", "workflows", "topics.yml");
+    if (existsSync(workflow) && !ours.test(readFileSync(workflow, "utf8"))) kept.push(".github/workflows/topics.yml: left as it is, it does not run the check");
     create(".github/workflows/topics.yml", `      - run: ${line}\n`);
-    const hook = join(cwd, ".husky", "pre-push");
-    if (!existsSync(hook)) kept.push("no pre-push hook");
-    else if (!readFileSync(hook, "utf8").includes("topics check")) {
-      changes.push(".husky/pre-push: added the check");
-      if (!dry) writeFileSync(hook, `${readFileSync(hook, "utf8")}${line}\n`);
+    const configured = spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd, encoding: "utf8" }).stdout.trim();
+    const folder = configured === "" || configured.startsWith("/") || configured.startsWith("..") || configured === ".husky/_" ? ".husky" : configured;
+    const path = `${folder}/pre-push`;
+    const hook = join(cwd, path);
+    const text = existsSync(hook) ? readFileSync(hook, "utf8") : null;
+    const last = text?.split("\n").map((each) => each.trim()).filter((each) => each !== "" && !each.startsWith("#")).at(-1) ?? "";
+    if (text === null) kept.push("no pre-push hook");
+    else if (!ours.test(text) && /^(exit|exec)\b/.test(last)) kept.push(`${path}: ends with exit or exec; add the check before it`);
+    else if (!ours.test(text)) {
+      changes.push(`${path}: added the check`);
+      if (!dry) writeFileSync(hook, `${text}${line}\n`);
     }
     process.stdout.write(process.env.FAKE_TOPICS_OUT ?? `${JSON.stringify({ changes, kept, written: !dry && changes.length > 0 })}\n`);
   }

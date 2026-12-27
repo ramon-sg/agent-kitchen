@@ -328,7 +328,7 @@ export interface Catalog {
       missing: string;
       /** `topics setup --dry-run` could not tell. */
       unread: string;
-      /** The step left out at run time: the repo does not have the flow's version with `topics setup`. */
+      /** Why the step failed: the repo does not have, by then, a version of the flow with `topics setup`. */
       skipped: (version: string) => string;
       silent: (command: string) => string;
       checkNeedsFlow: (version: string) => string;
