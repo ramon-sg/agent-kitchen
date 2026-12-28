@@ -95,9 +95,10 @@ test("doctor speaks English when asked", async () => {
 
 test("doctor uses port 4790 when board.json has no usable port", () => {
   // Nothing may be asked of the real 4790: fetch is replaced, and only tells what it was asked.
-  const spy = "data:text/javascript,process.platform;Object.defineProperty(process,'platform',{value:'darwin'});const real=fetch;globalThis.fetch=(url,o)=>String(url).includes('/api/health')?Promise.resolve(Response.json({ok:true,name:'topics-board'})):real(url,o)";
+  // It goes encoded: Node 20 cuts a data: URL at its first "?".
+  const spy = "Object.defineProperty(process,'platform',{value:'darwin'});const real=fetch;globalThis.fetch=(url,o)=>String(url).includes('/api/health')?Promise.resolve(Response.json({ok:true,name:'topics-board'})):real(url,o)";
   for (const config of ["{broken", "null", "{}", '{"port":"5000"}', '{"port":80}', '{"port":65536}', '{"port":5000.5}']) {
-    const r = panel({ config }).cli(["doctor"], { env: { NODE_OPTIONS: `--import=${spy.replaceAll(" ", "%20")}` } });
+    const r = panel({ config }).cli(["doctor"], { env: { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(spy)}` } });
 
     assert.deepEqual(lines(r.out), ["✓ topics-board: el panel responde en el puerto 4790"], config);
     assert.equal(r.err, "", config);
