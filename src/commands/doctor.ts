@@ -7,7 +7,8 @@
  * a missing rule in AGENTS.md. A piece the repo decided against (`.agents/kitchen.json`) is
  * only noted, and its tool is not asked (topics then says nothing at all). It ends in a block with Kuro that says whether some
  * check failed. A repo with `.agents/runner.json` also gets one line for its runner; one whose
- * runner.json cannot be used ends in the error block.
+ * runner.json cannot be used ends in the error block. On macOS with the topics panel installed, it
+ * also notes whether it answers.
  */
 import { colorOn, paint, show } from "../banner.js";
 import { readDecisions } from "../decisions.js";
@@ -21,6 +22,7 @@ import { runnerChecks } from "../pieces/runner.js";
 import { NAME as SKILLS, skillsChecks } from "../pieces/skills.js";
 import { skillsManagerChecks } from "../pieces/skills-manager.js";
 import { NAME as TOPICS, topicsChecks } from "../pieces/topics.js";
+import { topicsBoardChecks } from "../pieces/topics-board.js";
 import { mainCheckout } from "../repo.js";
 import { repoMode } from "../tools.js";
 import { ui } from "../texts/index.js";
@@ -44,7 +46,7 @@ export async function doctor(cwd: string, out: Output): Promise<number> {
   /** The checks of a piece, or a note if the repo left it out. */
   const unless = (name: string, run: () => Promise<Check[]>): Promise<Check[]> =>
     saved?.pieces[name] === false ? Promise.resolve([{ name, status: "info", detail: ui.status.offByRepo }]) : run();
-  const checks = [...runnerChecks(root), ...(await Promise.all([skillsManagerChecks(root), unless(FLOW, () => issueFlowChecks(root)), unless(SKILLS, () => skillsChecks(root)), unless(CLOUD, () => cloudChecks(root)), unless(GUARD, () => guardChecks(root)), saved?.pieces[TOPICS] === false ? Promise.resolve([]) : topicsChecks(root), unless(AGENTS_MD, () => agentsMdChecks(root))])).flat()];
+  const checks = [...runnerChecks(root), ...(await Promise.all([skillsManagerChecks(root), unless(FLOW, () => issueFlowChecks(root)), unless(SKILLS, () => skillsChecks(root)), unless(CLOUD, () => cloudChecks(root)), unless(GUARD, () => guardChecks(root)), saved?.pieces[TOPICS] === false ? Promise.resolve([]) : topicsChecks(root), topicsBoardChecks(), unless(AGENTS_MD, () => agentsMdChecks(root))])).flat()];
   const color = colorOn(out, "stdout");
   for (const check of checks) {
     const [mark, code] = MARKS[check.status];

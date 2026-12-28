@@ -418,6 +418,11 @@ and the PR of --pr are always in Spanish.`,
       linkFailed: (path, reason) => `the skills could not be linked in ${path}: ${reason}`,
       checkUnlinked: (path) => `skills missing in ${path}, where Claude looks for them: run agent-kitchen apply`,
     },
+    topicsBoard: {
+      answers: (port) => `the panel answers on port ${port}`,
+      silent: (port, command) => `the panel is installed and does not answer on port ${port}; look with '${command}'`,
+      portTaken: (port, command) => `the panel is installed, but another program uses port ${port}; look with '${command}'`,
+    },
     topics: {
       summary: "topics: docs/topics/, their check in CI and before a push",
       upToDate: "up to date",

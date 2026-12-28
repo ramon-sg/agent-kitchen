@@ -328,6 +328,12 @@ export interface Catalog {
       linkFailed: (path: string, reason: string) => string;
       checkUnlinked: (path: string) => string;
     };
+    /** doctor's line about the topics panel of this computer. */
+    topicsBoard: {
+      answers: (port: number) => string;
+      silent: (port: number, command: string) => string;
+      portTaken: (port: number, command: string) => string;
+    };
     topics: {
       summary: string;
       upToDate: string;

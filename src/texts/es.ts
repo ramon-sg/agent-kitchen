@@ -418,6 +418,11 @@ de --pr quedan siempre en español.`,
       linkFailed: (path, reason) => `no se pudieron enlazar las skills en ${path}: ${reason}`,
       checkUnlinked: (path) => `faltan skills en ${path}, donde Claude las busca: corre agent-kitchen apply`,
     },
+    topicsBoard: {
+      answers: (port) => `el panel responde en el puerto ${port}`,
+      silent: (port, command) => `el panel está instalado y no responde en el puerto ${port}; revísalo con '${command}'`,
+      portTaken: (port, command) => `el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con '${command}'`,
+    },
     topics: {
       summary: "temas: docs/topics/, su chequeo en la CI y antes del push",
       upToDate: "al día",
