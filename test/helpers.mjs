@@ -104,8 +104,12 @@ export function makeRepo({ tags = { "ramon-sg/claude-repo-guard": ["0.1.0", "0.2
   const id = basename(tmp);
   // What the fake registry answers for this repo: the FAKE_NPM, FAKE_NPM_DEPS and FAKE_NPM_VERSIONS of the run.
   const serve = (env) => writeFileSync(join(tmp, "registry.json"), JSON.stringify({ latest: JSON.parse(env.FAKE_NPM ?? "{}"), deps: JSON.parse(env.FAKE_NPM_DEPS ?? "{}"), versions: JSON.parse(env.FAKE_NPM_VERSIONS ?? "{}") }));
+  const home = join(tmp, "home");
+  mkdirSync(home);
   const env = (extra = {}) => ({
     ...process.env,
+    // Never the person's home: doctor looks there for the topics panel.
+    HOME: home,
     PATH: `${bin}:${process.env.PATH}`,
     FAKE_LOG: log,
     AGENT_KITCHEN_REGISTRY: `http://127.0.0.1:${PORT}/${id}`,
@@ -129,6 +133,8 @@ export function makeRepo({ tags = { "ramon-sg/claude-repo-guard": ["0.1.0", "0.2
   return {
     tmp,
     main,
+    // The HOME of the runs.
+    home,
     // The file where the fake flow notes the repos of this computer.
     board,
     // The URL of this repo's fake registry.
