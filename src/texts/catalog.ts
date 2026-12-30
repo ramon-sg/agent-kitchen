@@ -79,7 +79,11 @@ export interface Catalog {
   /** Nothing to do in the repo, but something on the computer. */
   repoUpToDate: string;
   /** What `apply` offers for the person's computer. */
+  /** The panel's scripts whose name the repo already uses. */
+  scriptsTaken: (names: string[]) => string;
   computer: {
+    /** Said before the steps: the questions of the computer come after them. */
+    later: string;
     askPanel: string;
     askUpdate: (from: string, to: string, app: boolean) => string;
     askLink: string;

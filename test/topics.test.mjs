@@ -122,7 +122,7 @@ test("it is not offered when issue-flow would end below 0.8.0, nor in a legacy r
   }
 });
 
-test("its step goes after issue-flow and the skills, and before the AGENTS.md rule", () => {
+test("its step goes after issue-flow and the skills, and before the AGENTS.md rule; the scripts go last", () => {
   const repo = topicsRepo({ flow: null });
   repo.write("package.json", { dependencies: { react: "19.0.0" } });
 
@@ -130,7 +130,7 @@ test("its step goes after issue-flow and the skills, and before the AGENTS.md ru
 
   assert.equal(r.status, 0, r.err);
   const steps = r.out.split("\n").filter((line) => line.startsWith("  [x]"));
-  assert.deepEqual(steps.map((step) => /Instalar issue-flow|skills|temas|AGENTS/.exec(step)?.[0]), ["Instalar issue-flow", "skills", "temas", "AGENTS"]);
+  assert.deepEqual(steps.map((step) => /Instalar issue-flow|skills|Juntar|temas|AGENTS/.exec(step)?.[0]), ["Instalar issue-flow", "skills", "temas", "AGENTS", "Juntar"]);
   assert.deepEqual(setups(repo), []);
   assert.ok(!existsSync(join(repo.main, "docs/topics")));
 });
@@ -573,4 +573,22 @@ test("doctor notes why the register cannot tell, without failing, and asks nothi
   const without = topicsRepo({ flow: "0.9.0" });
   doctor(without, NINE);
   assert.deepEqual(registers(without), []);
+});
+
+test("a repo with topics gets the panel's scripts under the separator, once, and none if it said no to topics", () => {
+  const repo = topicsRepo({ topics: true });
+  repo.write("package.json", { scripts: { dev: "vite", "claude:auto": "claude --settings .claude/repo-guard.auto-mode.json", test: "vitest" } });
+
+  const off = apply(repo, ["--yes", "--skip", `topics,${ONLY[1]}`]);
+  assert.equal(off.status, 0, off.err);
+  assert.deepEqual(Object.keys(repo.read("package.json").scripts), ["dev", "test", "// --- Agent Kitchen ---", "claude:auto"]);
+
+  const r = apply(repo);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /Comandos de las herramientas juntos/);
+  const { scripts } = repo.read("package.json");
+  assert.deepEqual(Object.keys(scripts), ["dev", "test", "// --- Agent Kitchen ---", "claude:auto", "board:start", "board:start:background", "board:stop", "board:status"]);
+  assert.match(scripts["board:start"], /topics-board@latest serve$/);
+
+  assert.doesNotMatch(apply(repo).out, /Comandos de las herramientas/);
 });

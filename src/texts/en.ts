@@ -165,9 +165,9 @@ export const en: Catalog = {
       done: `Rules against unexplained shortcuts added to the linter (@ramon-sg/eslint-plugin ${version})`,
     }),
     "board-install": ({ version }) => ({
-      menu: `Install the topics panel ${version} on this Mac`,
-      doing: `Installing the topics panel ${version} on this Mac…`,
-      done: `Topics panel ${version} installed; it starts with your session. To see how it goes: npx topics-board service status`,
+      menu: `Keep the topics panel ${version} in the background on this Mac`,
+      doing: `Putting the topics panel ${version} in the background…`,
+      done: `Topics panel ${version} in the background; it starts with your session. To stop it: npx topics-board service remove`,
     }),
     "board-update": ({ from, to }) => ({
       menu: `Update the topics panel ${from ?? "?"} → ${to}`,
@@ -178,6 +178,11 @@ export const en: Catalog = {
       menu: `Install the panel's app ${version} in ~/Applications`,
       doing: `Building the panel's app ${version} (it downloads about 120 MB)…`,
       done: `The panel's app ${version} is in ~/Applications: Topics Board`,
+    }),
+    "scripts-group": () => ({
+      menu: 'Put the scripts of these tools together in package.json under "// --- Agent Kitchen ---", with the panel\'s if the repo has topics (board:start, board:start:background, board:stop, board:status)',
+      doing: "Putting the tools' scripts together in package.json…",
+      done: 'The tools\' scripts are together in package.json, under "// --- Agent Kitchen ---"',
     }),
     "install-deps": ({ manager }) => ({
       menu: `Install the dependencies with ${manager}`,
@@ -204,8 +209,10 @@ export const en: Catalog = {
   cloudAsk: "Prepare this repo for Claude's cloud at the end? It asks its own questions and opens Claude.",
   cloudStarting: "Now, the cloud:",
   repoUpToDate: "The repo is up to date.",
+  scriptsTaken: (names) => `the repo already uses ${list(names)} for something else: left as it is. The panel also opens with 'npx topics-board serve'`,
   computer: {
-    askPanel: "Install the topics panel on this Mac? It is one for all your repos: it stays open and starts with your session.",
+    later: "Then I ask about what this Mac lacks: the panel in the background, its link and its app.",
+    askPanel: "Keep the topics panel in the background on this Mac? It is always open and starts with your session. If not, open it when you want with the board:start script.",
     askUpdate: (from, to, app) => `Update the topics panel${app ? " and its app" : ""} on this Mac? You have ${from}, there is ${to}.${app ? " Quit the app before going on." : ""}`,
     askLink: "Publish the panel on your Tailscale network, to open it from the iPhone? Only you can get in. If your network uses HTTPS, this Mac's name ends up in public logs.",
     askApp: "Install the panel as an app too, with its icon? It downloads about 120 MB and takes about 250 MB.",
@@ -470,7 +477,7 @@ and the PR of --pr are always in Spanish.`,
       answers: (port) => `the panel answers on port ${port}`,
       silent: (port, command) => `the panel is installed and does not answer on port ${port}; look with '${command}'`,
       portTaken: (port, command) => `the panel is installed, but another program uses port ${port}; look with '${command}'`,
-      missing: "the topics panel is not installed on this Mac: run npx agent-kitchen apply in a terminal",
+      missing: "the topics panel is not in the background on this Mac: open it with npx topics-board serve, or keep it always open with npx topics-board service install",
     },
     linter: {
       summary: "lint rules against unexplained shortcuts",

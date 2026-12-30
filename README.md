@@ -21,7 +21,7 @@ Al arrancar revisa si npm tiene una versión más nueva de sí mismo. Si la hay,
 - Pregunta una vez: **todo lo sugerido** (Enter), **elegir** los pasos y las skills, o **salir**. Todas las preguntas van antes de instalar; después corre solo.
 - Cada paso es una línea con ✓ o ✗. La salida de cada herramienta solo aparece si falla, o con `--verbose`.
 - Es rápido: las versiones se consultan todas a la vez y las herramientas se descargan mientras respondes.
-- Cada pieza la instala su propia herramienta. `agent-kitchen` solo sabe cuáles hay, en qué versión están y cómo se conectan entre sí. Las excepciones son una línea de `AGENTS.md` y, en un repo en modo viejo (sin `.agents/runner.json`), en `package.json` la versión de `skills-manager` y la de `github-rest` cuando queda bajo el mínimo de issue-flow, que escribe él mismo.
+- Cada pieza la instala su propia herramienta. `agent-kitchen` solo sabe cuáles hay, en qué versión están y cómo se conectan entre sí. Las excepciones son una línea de `AGENTS.md`, el separador y los comandos del panel en `package.json`, y, en un repo en modo viejo (sin `.agents/runner.json`), en `package.json` la versión de `skills-manager` y la de `github-rest` cuando queda bajo el mínimo de issue-flow, que escribe él mismo.
 - Correrlo de nuevo no rompe nada: si todo está al día, lo dice y termina.
 
 ## Las piezas
@@ -142,11 +142,24 @@ npx agent-kitchen apply --lang en              # la terminal en inglés (o AGENT
 
 En macOS y en una terminal, `apply` también ofrece lo que es de tu computador y no del repo, una pregunta por cosa:
 
-- **El panel de temas** ([`topics-board`](https://github.com/ramon-sg/topics-board)): uno para todos tus repos, que arranca con tu sesión. Si hay una versión nueva, ofrece actualizarlo, con su app.
-- **Su link para el iPhone**, si tienes Tailscale. Muestra la dirección y un QR. Con HTTPS, el nombre de tu Mac queda en registros públicos.
+- **El panel de temas** ([`topics-board`](https://github.com/ramon-sg/topics-board)): una página para cada repo. Lo abres con `board:start`; `apply` pregunta si además lo quieres siempre en segundo plano, y por defecto es que no. Si hay una versión nueva, ofrece actualizarlo, con su app.
+- **Su link para el iPhone**, si tienes Tailscale. Muestra la dirección de este repo y un QR. Con HTTPS, el nombre de tu Mac queda en registros públicos.
 - **Su app con ícono**, en `~/Applications`. Ocupa unos 250 MB.
 
 Un no se recuerda para todos los repos, en `~/.config/agent-kitchen/computer.json`. **`npx agent-kitchen apply --ask-again`** vuelve a preguntar todo lo que dejaste fuera con un no, de tu Mac y del repo; lo ya instalado queda igual. Nada de esto se instala con `--yes`, sin terminal ni en una CI, ni se pregunta en un repo que dijo que no a `topics`.
+
+### Los comandos en `package.json`
+
+En un repo en modo runner con `package.json`, `apply` junta los comandos que escriben las herramientas bajo un separador, `"// --- Agent Kitchen ---": ""`, para distinguirlos de los tuyos. Si el repo tiene temas, agrega los del panel:
+
+| Comando | Qué hace |
+| --- | --- |
+| `board:start` | Abre el panel en esa terminal; se cierra con Ctrl-C |
+| `board:start:background` | Lo deja en segundo plano: sigue abierto al cerrar la terminal y arranca con tu sesión |
+| `board:stop` | Detiene el de segundo plano, y ya no arranca solo |
+| `board:status` | Dice cómo va el de segundo plano |
+
+El programa es uno por Mac, así que en segundo plano sirve a todos tus repos, y `board:stop` lo detiene para todos. Si lo abres en un segundo repo mientras ya está abierto, te da la dirección de ese repo. Cómo funciona está en el [README de `topics-board`](https://github.com/ramon-sg/topics-board/blob/main/README.es.md#cómo-funciona). Sin `package.json`, los mismos comandos son `npx topics-board serve`, `service install`, `service remove` y `service status`. Un comando tuyo con uno de esos nombres no se mueve ni se pisa.
 
 Si el repo tiene `agent-cloud-kit` y todavía no está preparado para la nube, `apply` en tu rama también ofrece correr `agent-cloud-kit prepare` al terminar. Al final dice lo que solo puedes hacer tú, como `gh auth login`.
 

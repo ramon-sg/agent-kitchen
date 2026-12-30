@@ -21,7 +21,7 @@ On start it checks whether npm has a newer version of itself. If it does, it run
 - Asks once: **Everything suggested** (Enter), **Pick what to do** (the steps and the skills), or **Leave without changing anything**. All questions come before installing; after that it runs on its own.
 - Each step is one line with ✓ or ✗. A tool's output only appears if it fails, or with `--verbose`.
 - It is fast: all versions are looked up at once and the tools download while you answer.
-- Each piece is installed by its own tool. `agent-kitchen` only knows which pieces exist, which version they are at and how they connect to each other. The exceptions are one line in `AGENTS.md` and, in a legacy repo (no `.agents/runner.json`), in `package.json` the `skills-manager` version and the `github-rest` version when it falls below issue-flow's minimum, which it writes itself.
+- Each piece is installed by its own tool. `agent-kitchen` only knows which pieces exist, which version they are at and how they connect to each other. The exceptions are one line in `AGENTS.md`, the separator and the panel's scripts in `package.json`, and, in a legacy repo (no `.agents/runner.json`), in `package.json` the `skills-manager` version and the `github-rest` version when it falls below issue-flow's minimum, which it writes itself.
 - Running it again breaks nothing: if everything is up to date, it says so and stops.
 
 ## The pieces
@@ -142,11 +142,24 @@ npx agent-kitchen apply --lang en              # the terminal in English (or AGE
 
 On macOS and in a terminal, `apply` also offers what belongs to your computer and not to the repo, one question each:
 
-- **The topics panel** ([`topics-board`](https://github.com/ramon-sg/topics-board)): one for all your repos, which starts with your session. If there is a newer version, it offers to update it, with its app.
-- **Its link for the iPhone**, if you have Tailscale. It shows the address and a QR. With HTTPS, your Mac's name ends up in public logs.
+- **The topics panel** ([`topics-board`](https://github.com/ramon-sg/topics-board)): a page for each repo. You open it with `board:start`; `apply` asks if you also want it always in the background, and the default is no. If there is a newer version, it offers to update it, with its app.
+- **Its link for the iPhone**, if you have Tailscale. It shows this repo's address and a QR. With HTTPS, your Mac's name ends up in public logs.
 - **Its app with an icon**, in `~/Applications`. It takes about 250 MB.
 
 A no is remembered for every repo, in `~/.config/agent-kitchen/computer.json`. **`npx agent-kitchen apply --ask-again`** asks again for everything you left out with a no, of your Mac and of the repo; what is already installed stays as it is. None of it is installed with `--yes`, without a terminal or in a CI, nor asked in a repo that said no to `topics`.
+
+### The scripts in `package.json`
+
+In a repo in runner mode with `package.json`, `apply` puts the scripts the tools write together under a separator, `"// --- Agent Kitchen ---": ""`, to tell them from yours. If the repo has topics, it adds the panel's:
+
+| Script | What it does |
+| --- | --- |
+| `board:start` | Opens the panel in that terminal; Ctrl-C ends it |
+| `board:start:background` | Keeps it in the background: it stays open when the terminal closes and starts with your session |
+| `board:stop` | Stops the one in the background, which no longer starts by itself |
+| `board:status` | Says how the one in the background goes |
+
+The program is one per Mac, so in the background it serves all your repos, and `board:stop` stops it for all. If you open it in a second repo while it is already open, it gives you that repo's address. How it works is in the [`topics-board` README](https://github.com/ramon-sg/topics-board#how-it-works). Without `package.json`, the same commands are `npx topics-board serve`, `service install`, `service remove` and `service status`. A script of yours with one of those names is neither moved nor overwritten.
 
 If the repo has `agent-cloud-kit` and is not prepared for the cloud yet, `apply` on your branch also offers to run `agent-cloud-kit prepare` at the end. It closes with what only you can do, such as `gh auth login`.
 
