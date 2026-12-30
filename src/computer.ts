@@ -257,7 +257,9 @@ export function repoOnBoard(root: string, env: NodeJS.ProcessEnv = process.env):
  */
 export function linkToShow(plan: ComputerPlan, isNew: boolean, env: NodeJS.ProcessEnv = process.env): string | null {
   if (plan.link !== null) return plan.link;
-  const { link } = computerState(env);
+  const { link, declined } = computerState(env);
+  // A no to the link wins, also over a setting that is still on.
+  if ((plan.declined ?? declined).includes("link")) return null;
   const { version } = plan;
   const update = plan.steps.map(({ text }) => text).find((text) => text.kind === "board-update");
   if (!link || version === null || !isRelease(version) || compareVersions(version, PAGES_SINCE) < 0) return null;

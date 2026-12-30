@@ -285,6 +285,10 @@ test("with the link already on, the repo's page is shown when it is new there or
   assert.equal(linkToShow({ ...none, version: "0.1.0" }, true, on), null);
   assert.equal(linkToShow(none, true, homeWith("0.2.0", { tailscale: false }).env), null);
   assert.equal(linkToShow({ ...none, link: "0.1.0" }, false, on), "0.1.0");
+  assert.equal(linkToShow({ ...none, declined: ["link"] }, true, on), null);
+  const said = homeWith("0.2.0", { tailscale: true });
+  writeFileSync(join(said.home, ".config/agent-kitchen/computer.json"), '{"declined":["link"]}');
+  assert.equal(linkToShow(none, true, said.env), null);
 });
 
 test("the questions of the computer are announced only if there will be one", () => {
