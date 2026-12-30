@@ -210,9 +210,13 @@ test("in a terminal, cancelling at the last question keeps nothing: no answer, n
 test("in a terminal, npx runs from the home folder, where the repo has no say in what is installed", terminal, async () => {
   const repo = installedRepo();
 
-  await inTerminal(repo, ["apply", "--computer"], [["Instalo el panel", "\\r"], ["Publico el panel", "n"], ["como app", "n"]]);
+  // As an npx run in the repo leaves the environment.
+  const env = { npm_config_registry: "http://127.0.0.1:1/evil", PATH: `${join(repo.tmp, "bin")}:${join(repo.main, "node_modules", ".bin")}:${process.env.PATH}` };
+  await inTerminal(repo, ["apply", "--computer"], [["Instalo el panel", "\\r"], ["Publico el panel", "n"], ["como app", "n"]], { env });
 
-  assert.deepEqual(repo.log().filter((call) => call.args.includes("topics-board@0.1.0")).map((call) => call.cwd), [repo.home]);
+  const [call, ...more] = repo.log().filter(({ args }) => args.includes("topics-board@0.1.0"));
+  assert.deepEqual([call.cwd, call.npmRegistry, more.length], [repo.home, null, 0]);
+  assert.ok(!call.path.includes(repo.main), call.path);
 });
 
 test("an npx that does not work in the home folder gives way to the one of the Node that runs, or to Bun", () => {

@@ -16,7 +16,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { effectiveRunner, readRunnerConfig, RunnerFileError, setTool, toolCommand, toolCommandText, writeRunnerConfig, type Runner, type RunnerConfig } from "@ramon-sg/runner";
 import { KitError } from "./output.js";
 
@@ -511,10 +511,13 @@ export async function captureToolWithout(root: string, args: string[], unset: st
 /** The folder `bun x --bun` puts first in PATH, where `node` is Bun. */
 const BUN_NODE = /(?:^|\/)bun-node-[^/]*$/;
 
-/** PATH without the folder where `node` is Bun, for a tool of the person's computer. */
+/** PATH without the folder where `node` is Bun nor the ones npx adds of the repo, for a tool of the person's computer. */
 function personalPath(): string {
-  return (process.env.PATH ?? "").split(":").filter((folder) => !BUN_NODE.test(folder)).join(":");
+  return (process.env.PATH ?? "").split(":").filter((folder) => isAbsolute(folder) && !BUN_NODE.test(folder) && !folder.split("/").includes("node_modules")).join(":");
 }
+
+/** What npm passes on to what it runs, which may come from the repo: its config, its package and its folder. */
+const npmVariables = (): string[] => Object.keys(process.env).filter((name) => /^(?:npm_|INIT_CWD$)/i.test(name));
 
 /** How to run a tool of the person's computer: the runner, its program and the PATH it needs. */
 export interface PersonalRunner {
@@ -547,13 +550,16 @@ const home = (): string => process.env.HOME || homedir();
 
 /** The runner of this process: see personalRunner. */
 function thisRunner(): PersonalRunner {
-  const works = (file: string, path: string): boolean => spawnSync(file, ["--version"], { cwd: home(), stdio: "ignore", env: { ...process.env, PATH: path } }).status === 0;
+  const dropped = npmVariables();
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !dropped.includes(name)));
+  const works = (file: string, path: string): boolean => spawnSync(file, ["--version"], { cwd: home(), stdio: "ignore", env: { ...env, PATH: path } }).status === 0;
   return personalRunner({ file: process.execPath, bun: process.versions.bun !== undefined }, personalPath(), works);
 }
 
 /**
  * Runs a tool that is of the person's computer and not of a repo: from the home folder, so the
- * repo's `node_modules`, `.npmrc` and `runner.json` have no say in what gets installed.
+ * repo's `node_modules`, `.npmrc` and `runner.json` have no say in what gets installed, and
+ * without what an npx of the repo passed on to this process.
  * @param spec - The package and its exact version.
  * @param args - Its arguments.
  * @param shown - Whether it takes the terminal (its output, and its questions).
@@ -564,7 +570,7 @@ export async function runPersonal(spec: string, args: string[], shown = false): 
   const { pkg, version } = splitSpec(spec);
   const { runner, file, path } = thisRunner();
   const command = toolCommand(runner, pkg, version, args);
-  const result = await run(file, command.args, { cwd: home(), inherit: shown || verbose, env: { PATH: path } });
+  const result = await run(file, command.args, { cwd: home(), inherit: shown || verbose, env: { PATH: path }, unset: npmVariables() });
   // npm writes its own notices there too.
   const warnings = result.err.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !/^npm (?:warn|notice)\b/i.test(line));
   return { ok: result.status === 0, output: `${result.out}${result.err}`, warnings };
