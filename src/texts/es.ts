@@ -209,16 +209,13 @@ export const es: Catalog = {
     askUpdate: (from, to, app) => `¿Actualizo el panel de temas${app ? " y su app" : ""} de este Mac? Tienes ${from}, hay ${to}.${app ? " Cierra la app antes de seguir." : ""}`,
     askLink: "¿Publico el panel en tu red de Tailscale, para abrirlo desde el iPhone? Solo entras tú. Si tu red usa HTTPS, el nombre de este Mac queda en registros públicos.",
     askApp: "¿Instalo también el panel como app, con su ícono? Descarga unos 120 MB y ocupa unos 250 MB.",
-    remembered: "Lo que dijiste que no, no lo pregunto más en este Mac. Para cambiarlo: npx agent-kitchen apply --computer",
+    remembered: "Lo que dijiste que no, no lo pregunto más en este Mac. Para que te pregunte todo de nuevo: npx agent-kitchen apply --ask-again",
     heading: "En este Mac:",
     linkHeading: "Link del panel para el iPhone",
     leftToYou: "Te queda a ti:",
     noGh: "falta gh, que el panel y las skills usan para GitHub: instálalo desde https://cli.github.com y corre 'gh auth login'",
     noGhSession: "gh no tiene sesión: corre 'gh auth login'",
-    noTailscale: "para abrir el panel desde el iPhone, instala Tailscale en los dos con la misma cuenta, con su comando 'tailscale' en este Mac, y corre 'npx agent-kitchen apply --computer'",
-    nothing: "No hay nada más que instalar en este Mac.",
-    onlyMac: "--computer instala el panel de temas, que solo se instala en macOS y fuera de una CI.",
-    npmDown: "npm no respondió, así que no sé qué versión del panel instalar. Prueba otra vez.",
+    noTailscale: "para abrir el panel desde el iPhone, instala Tailscale en los dos con la misma cuenta, con su comando 'tailscale' en este Mac, y corre 'npx agent-kitchen apply'",
   },
   undecided: (names) => `Pieza nueva sin decisión: ${list(names)}. Corre agent-kitchen apply en una terminal para elegir.`,
   ownSkillsKept: (names) => `Se dejan fuera las skills que el repo ya tiene como propias: ${list(names)}. Para reemplazarlas, corre agent-kitchen apply en una terminal.`,
@@ -255,7 +252,7 @@ export const es: Catalog = {
     usage: (pieces) => `Uso:
   agent-kitchen apply [--yes | --dry-run] [--pr | --here] [--verbose] [--skip <pieza>,...] [--runner bun|node]
   agent-kitchen apply --pieces [--pr | --here]
-  agent-kitchen apply --computer
+  agent-kitchen apply --ask-again [--pr | --here]
   agent-kitchen doctor
 
 agent-kitchen revisa cada pieza de las herramientas de agentes del repo (${pieces.join(", ")}),
@@ -273,8 +270,10 @@ el install. En una terminal, sin ninguna de las dos, pregunta; con --yes o sin t
 repo, desde tu terminal. Sin subcomando hace lo mismo que apply, por ahora.
 
 En un Mac y en una terminal, apply también ofrece el panel de temas, su link para el iPhone y su
-app. Un no vale para todos los repos. apply --computer hace solo eso, en cualquier carpeta, y
-vuelve a preguntar. --yes nunca instala nada de eso.
+app. Un no se recuerda para todos los repos. --yes nunca instala nada de eso.
+
+--ask-again vuelve a preguntar todo lo que dejaste fuera con un no, del repo y de este Mac.
+Lo ya instalado queda igual.
 
 doctor corre las revisiones de cada pieza en la versión del repo, sin cambiar nada.
 
@@ -292,8 +291,8 @@ de --pr quedan siempre en español.`,
     prAndHere: "usa --pr o --here, no los dos.",
     piecesAlone: "usa --pieces solo, sin --yes ni --dry-run.",
     piecesNeedsTerminal: "--pieces pregunta qué piezas usa el repo; córrelo en una terminal.",
-    computerAlone: "usa --computer solo; no toca ningún repo.",
-    computerNeedsTerminal: "--computer pregunta qué instalar en este Mac; córrelo en una terminal.",
+    askAgainAlone: "usa --ask-again sin --yes, --dry-run ni --pieces.",
+    askAgainNeedsTerminal: "--ask-again vuelve a preguntar todo; córrelo en una terminal.",
     prNeedsOrigin: "--pr necesita un remoto origin, y este repo no tiene. Usa --here.",
     stopped: "No pude seguir",
   },
@@ -471,7 +470,7 @@ de --pr quedan siempre en español.`,
       answers: (port) => `el panel responde en el puerto ${port}`,
       silent: (port, command) => `el panel está instalado y no responde en el puerto ${port}; revísalo con '${command}'`,
       portTaken: (port, command) => `el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con '${command}'`,
-      missing: "el panel de temas no está instalado en este Mac: corre npx agent-kitchen apply --computer en una terminal",
+      missing: "el panel de temas no está instalado en este Mac: corre npx agent-kitchen apply en una terminal",
     },
     linter: {
       summary: "reglas del linter contra atajos sin explicar",

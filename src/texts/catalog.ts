@@ -93,10 +93,6 @@ export interface Catalog {
     noGh: string;
     noGhSession: string;
     noTailscale: string;
-    /** `--computer` where there is nothing to do, or it cannot. */
-    nothing: string;
-    onlyMac: string;
-    npmDown: string;
   };
   /** A new piece left out because no one was asked about it. */
   undecided: (names: string[]) => string;
@@ -160,8 +156,8 @@ export interface Catalog {
     prAndHere: string;
     piecesAlone: string;
     piecesNeedsTerminal: string;
-    computerAlone: string;
-    computerNeedsTerminal: string;
+    askAgainAlone: string;
+    askAgainNeedsTerminal: string;
     prNeedsOrigin: string;
     /** The title of the block of an error that stops the command. */
     stopped: string;

@@ -2,7 +2,7 @@
  * @file What `apply` offers for the person's computer and not for the repo: the topics panel
  * (`topics-board`), its address for the phone and its Mac app. Each is a question of its own,
  * only in a terminal on macOS and never with `--yes` or in CI. A no is kept in
- * `~/.config/agent-kitchen/computer.json`, for every repo; `apply --computer` asks again.
+ * `~/.config/agent-kitchen/computer.json`, for every repo; `apply --ask-again` asks again.
  * agent-kitchen only runs the panel's own commands, which own their files.
  */
 import { spawnSync } from "node:child_process";
@@ -16,7 +16,7 @@ import { ui } from "./texts/index.js";
 import { compareVersions, isRelease, npmLatest, personalText, runPersonal } from "./tools.js";
 
 /** The panel on npm, and its piece's name in the steps. */
-export const BOARD_PACKAGE = "topics-board";
+const BOARD_PACKAGE = "topics-board";
 
 /** The panel's LaunchAgent, from the home folder. */
 export const BOARD_AGENT = join("Library", "LaunchAgents", "com.ramon-sg.topics-board.plist");
@@ -149,7 +149,7 @@ function boardStep(text: Step["text"], version: string, args: string[]): Step {
 /** What the questions need. */
 export interface AskOptions {
   confirm: Confirm;
-  /** Ask also what the person said no to (`--computer`). */
+  /** Ask also what the person said no to (`--ask-again`). */
   again: boolean;
   env?: NodeJS.ProcessEnv;
   /** The computer's state and the panel's latest version; read if left out. */
@@ -199,7 +199,7 @@ export async function askComputer(options: AskOptions): Promise<ComputerPlan | n
   if (updates || !isRelease(version)) version = latest;
 
   if (state.panel !== null || plan.steps.length > 0) {
-    // The setting is on also when publishing failed, so `--computer` offers it again.
+    // The setting is on also when publishing failed, so `--ask-again` offers it again.
     if (state.tailscale && (again || !state.link) && wants("link")) {
       const answer = await ask("link", said.askLink, true);
       if (answer === null) return null;

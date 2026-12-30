@@ -146,7 +146,7 @@ On macOS and in a terminal, `apply` also offers what belongs to your computer an
 - **Its link for the iPhone**, if you have Tailscale. It shows the address and a QR. With HTTPS, your Mac's name ends up in public logs.
 - **Its app with an icon**, in `~/Applications`. It takes about 250 MB.
 
-A no is remembered for every repo, in `~/.config/agent-kitchen/computer.json`. **`npx agent-kitchen apply --computer`** does only this, in any folder, and asks again. None of it is installed with `--yes`, without a terminal or in a CI, nor asked in a repo that said no to `topics`.
+A no is remembered for every repo, in `~/.config/agent-kitchen/computer.json`. **`npx agent-kitchen apply --ask-again`** asks again for everything you left out with a no, of your Mac and of the repo; what is already installed stays as it is. None of it is installed with `--yes`, without a terminal or in a CI, nor asked in a repo that said no to `topics`.
 
 If the repo has `agent-cloud-kit` and is not prepared for the cloud yet, `apply` on your branch also offers to run `agent-cloud-kit prepare` at the end. It closes with what only you can do, such as `gh auth login`.
 

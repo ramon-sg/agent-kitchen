@@ -209,16 +209,13 @@ export const en: Catalog = {
     askUpdate: (from, to, app) => `Update the topics panel${app ? " and its app" : ""} on this Mac? You have ${from}, there is ${to}.${app ? " Quit the app before going on." : ""}`,
     askLink: "Publish the panel on your Tailscale network, to open it from the iPhone? Only you can get in. If your network uses HTTPS, this Mac's name ends up in public logs.",
     askApp: "Install the panel as an app too, with its icon? It downloads about 120 MB and takes about 250 MB.",
-    remembered: "What you said no to is not asked again on this Mac. To change it: npx agent-kitchen apply --computer",
+    remembered: "What you said no to is not asked again on this Mac. To be asked everything again: npx agent-kitchen apply --ask-again",
     heading: "On this Mac:",
     linkHeading: "The panel's link for the iPhone",
     leftToYou: "Left to you:",
     noGh: "gh is missing, and the panel and the skills use it for GitHub: install it from https://cli.github.com and run 'gh auth login'",
     noGhSession: "gh has no session: run 'gh auth login'",
-    noTailscale: "to open the panel from the iPhone, install Tailscale on both with the same account, with its 'tailscale' command on this Mac, and run 'npx agent-kitchen apply --computer'",
-    nothing: "There is nothing else to install on this Mac.",
-    onlyMac: "--computer installs the topics panel, which only installs on macOS and outside a CI.",
-    npmDown: "npm did not answer, so I cannot tell which version of the panel to install. Try again.",
+    noTailscale: "to open the panel from the iPhone, install Tailscale on both with the same account, with its 'tailscale' command on this Mac, and run 'npx agent-kitchen apply'",
   },
   undecided: (names) => `New piece with no decision: ${list(names)}. Run agent-kitchen apply in a terminal to choose.`,
   ownSkillsKept: (names) => `Leaving out the skills the repo already has as its own: ${list(names)}. To replace them, run agent-kitchen apply in a terminal.`,
@@ -255,7 +252,7 @@ export const en: Catalog = {
     usage: (pieces) => `Usage:
   agent-kitchen apply [--yes | --dry-run] [--pr | --here] [--verbose] [--skip <piece>,...] [--runner bun|node]
   agent-kitchen apply --pieces [--pr | --here]
-  agent-kitchen apply --computer
+  agent-kitchen apply --ask-again [--pr | --here]
   agent-kitchen doctor
 
 agent-kitchen checks each piece of the repo's agent tooling (${pieces.join(", ")}),
@@ -273,8 +270,10 @@ it in .agents/kitchen.json (in a terminal, without --yes or --dry-run). Run it i
 main checkout, from your terminal. Without a subcommand it does the same as apply, for now.
 
 On a Mac and in a terminal, apply also offers the topics panel, its link for the iPhone and its
-app. A no counts for every repo. apply --computer does only that, in any folder, and asks again.
---yes never installs any of it.
+app. A no is remembered for every repo. --yes never installs any of it.
+
+--ask-again asks again for everything you left out with a no, of the repo and of this Mac.
+What is already installed stays as it is.
 
 doctor runs each piece's checks at the repo's version, without changing anything.
 
@@ -292,8 +291,8 @@ and the PR of --pr are always in Spanish.`,
     prAndHere: "use --pr or --here, not both.",
     piecesAlone: "use --pieces alone, without --yes or --dry-run.",
     piecesNeedsTerminal: "--pieces asks which pieces the repo uses; run it in a terminal.",
-    computerAlone: "use --computer alone; it touches no repo.",
-    computerNeedsTerminal: "--computer asks what to install on this Mac; run it in a terminal.",
+    askAgainAlone: "use --ask-again without --yes, --dry-run or --pieces.",
+    askAgainNeedsTerminal: "--ask-again asks everything again; run it in a terminal.",
     prNeedsOrigin: "--pr needs an origin remote, and this repo has none. Use --here.",
     stopped: "Could not go on",
   },
@@ -471,7 +470,7 @@ and the PR of --pr are always in Spanish.`,
       answers: (port) => `the panel answers on port ${port}`,
       silent: (port, command) => `the panel is installed and does not answer on port ${port}; look with '${command}'`,
       portTaken: (port, command) => `the panel is installed, but another program uses port ${port}; look with '${command}'`,
-      missing: "the topics panel is not installed on this Mac: run npx agent-kitchen apply --computer in a terminal",
+      missing: "the topics panel is not installed on this Mac: run npx agent-kitchen apply in a terminal",
     },
     linter: {
       summary: "lint rules against unexplained shortcuts",

@@ -27,6 +27,8 @@
  * file is written; `--yes`, `--dry-run` and `--skip` never write it.
  * `--pieces` (terminal only, not with `--yes` or `--dry-run`) first asks which pieces the repo
  * uses, writes all of them to the file, and then goes on as usual.
+ * `--ask-again` (terminal only) offers also what was left out by a no, of the repo or of the
+ * person's computer: every step goes in one list, the ones left out unticked.
  * In a terminal, with the rest of the questions, it also asks for what goes beyond the repo's
  * files: the topics panel of this computer (computer.ts) and preparing the cloud. A run of
  * `--pr` registers the person's checkout at its end.
@@ -73,6 +75,8 @@ export interface SyncOptions {
   here: boolean;
   /** Ask which pieces the repo uses, save the answer, then go on as usual. */
   pieces: boolean;
+  /** Ask again for what the repo and the person said no to. */
+  askAgain: boolean;
   /** Force the runner: a new repo starts with it, a legacy repo moves with it, a repo in runner mode changes to it. */
   runner?: Runner;
 }
@@ -161,7 +165,9 @@ function printStatus(statuses: PieceStatus[], decidedOff: string[], out: Output)
  */
 function saveDecisions(root: string, saved: Saved | null, statuses: PieceStatus[], chosen: Step[], commits: boolean, out: Output): boolean {
   const previous = saved?.pieces ?? {};
-  const pieces = decide(statuses, chosen, previous);
+  // A no only changes if one of its steps was picked (--ask-again).
+  const kept = Object.fromEntries(Object.entries(previous).map(([name, value]) => [name, value || chosen.some((step) => step.piece === name)]));
+  const pieces = decide(statuses, chosen, kept);
   const same = Object.keys(pieces).length === Object.keys(previous).length && Object.entries(pieces).every(([name, value]) => previous[name] === value);
   if (Object.keys(pieces).length === 0 || (saved !== null && same)) return false;
   writeDecisions(root, pieces, saved?.raw ?? {});
@@ -312,7 +318,7 @@ async function chooseSteps(root: string, steps: Step[], options: SyncOptions, ou
   }
   for (const step of suggested) for (const spec of step.downloads) void download(root, spec);
   // With only questions of their own left, there is no menu to show first.
-  const path = steps.every((step) => step.asks !== undefined) ? "all" : await askPath(suggested.length);
+  const path = options.askAgain ? "pick" : steps.every((step) => step.asks !== undefined) ? "all" : await askPath(suggested.length);
   if (path === null || path === "leave") return path;
   const chosen = path === "all" ? await askAlone(steps) : await askSteps(steps);
   if (chosen === null) return null;
@@ -361,13 +367,15 @@ function warnHere(root: string, out: Output): void {
  * @param out - Where to write and ask.
  * @returns 0, or 1 if a step failed or the person cancelled.
  * @throws KitError outside the main checkout or with a broken file; UsageError for an unknown piece.
- * @example await sync({ cwd, yes: false, dryRun: true, verbose: false, skip: [], pr: false, here: false, pieces: false }, out)
+ * @example await sync({ cwd, yes: false, dryRun: true, verbose: false, skip: [], pr: false, here: false, pieces: false, askAgain: false }, out)
  */
 export async function sync(options: SyncOptions, out: Output): Promise<number> {
   const unknown = options.skip.find((name) => !pieceNames().includes(name));
   if (unknown !== undefined) throw new UsageError(ui.cli.unknownPiece(unknown, pieceNames()));
   if (options.yes && options.dryRun) throw new UsageError(ui.cli.yesAndDryRun);
   if (options.pr && options.here) throw new UsageError(ui.cli.prAndHere);
+  if (options.askAgain && (options.yes || options.dryRun || options.pieces)) throw new UsageError(ui.cli.askAgainAlone);
+  if (options.askAgain && !out.interactive) throw new UsageError(ui.cli.askAgainNeedsTerminal);
   if (options.pieces && (options.yes || options.dryRun)) throw new UsageError(ui.cli.piecesAlone);
   if (options.pieces && !out.interactive) throw new UsageError(ui.cli.piecesNeedsTerminal);
   const root = mainCheckout(options.cwd, "agent-kitchen apply");
@@ -446,8 +454,8 @@ function topicsOff(options: SyncOptions, saved: Saved | null): boolean {
  * @returns False if the person cancelled.
  */
 async function askBeyond(work: Workplace, options: SyncOptions, beyond: Beyond, cloud: boolean, out: Output): Promise<boolean> {
-  if (hasComputer() && !topicsOff(options, readDecisions(work.root))) {
-    const plan = await askComputer({ confirm: askYesNo, again: false });
+  if (hasComputer() && !topicsOff(options, options.askAgain ? null : readDecisions(work.root))) {
+    const plan = await askComputer({ confirm: askYesNo, again: options.askAgain });
     if (plan === null) return false;
     beyond.plan = plan;
   }
@@ -543,7 +551,9 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
     saved = readDecisions(root);
     wrote = true;
   }
-  const skip = [...options.skip, ...off(saved)];
+  // What the repo said no to is offered again with --ask-again, unticked.
+  const declined = off(saved);
+  const skip = [...options.skip, ...(options.askAgain ? [] : declined)];
   const asks = out.interactive && !options.yes && !options.dryRun;
   // Until the run has something to do: with --dry-run, without a terminal or if the person leaves, it stays so.
   beyond.left = !asks && !options.yes;
@@ -591,9 +601,10 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
     warn(out, ui.runnerIgnored(skip.includes(RUNNER) ? ui.runnerIgnoredSkipped : (state ?? ui.runnerIgnoredNone)));
   }
   // A repo that said no to topics sees nothing of them.
-  printStatus(statuses, off(saved).filter((name) => name !== TOPICS && !options.skip.includes(name)), out);
+  printStatus(statuses, (options.askAgain ? [] : declined).filter((name) => name !== TOPICS && !options.skip.includes(name)), out);
   // The end of a move cut short runs last, after the steps that pin what it waits for.
   const all = statuses.flatMap((status) => status.steps);
+  for (const step of all) if (declined.includes(step.piece)) step.checked = false;
   const steps = [...all.filter((step) => step.text.kind !== "runner-finish"), ...all.filter((step) => step.text.kind === "runner-finish")];
   const progress = progressFor(out, options.verbose);
   // The next step for the cloud, said at the end of a run in the checkout; read then, since a step may install it.
