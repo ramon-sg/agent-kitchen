@@ -215,7 +215,7 @@ export const es: Catalog = {
     leftToYou: "Te queda a ti:",
     noGh: "falta gh, que el panel y las skills usan para GitHub: instálalo desde https://cli.github.com y corre 'gh auth login'",
     noGhSession: "gh no tiene sesión: corre 'gh auth login'",
-    noTailscale: "para abrir el panel desde el iPhone, instala Tailscale en los dos con la misma cuenta y corre 'npx agent-kitchen apply --computer'",
+    noTailscale: "para abrir el panel desde el iPhone, instala Tailscale en los dos con la misma cuenta, con su comando 'tailscale' en este Mac, y corre 'npx agent-kitchen apply --computer'",
     nothing: "No hay nada más que instalar en este Mac.",
     onlyMac: "--computer instala el panel de temas, que solo se instala en macOS y fuera de una CI.",
     npmDown: "npm no respondió, así que no sé qué versión del panel instalar. Prueba otra vez.",

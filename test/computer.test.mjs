@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { askComputer, computerState } from "../dist/computer.js";
+import { askComputer, computerState, keepAnswers } from "../dist/computer.js";
 import { installedRepo, NPM } from "./helpers.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "cli.js");
@@ -25,8 +25,10 @@ async function ask(state, answers, { latest = "0.1.0", again = false } = {}) {
     assert.ok(answers.length > 0, `not expected: ${message}`);
     return answers.shift();
   };
-  const plan = await askComputer({ confirm, out: { stdout: () => {}, stderr: () => {}, interactive: true }, again, env: { HOME: home }, state: { ...NOTHING, ...state }, latest });
+  const plan = await askComputer({ confirm, again, env: { HOME: home }, state: { ...NOTHING, ...state }, latest });
   const file = join(home, ".config", "agent-kitchen", "computer.json");
+  assert.equal(existsSync(file), false);
+  if (plan !== null) keepAnswers(plan, { stdout: () => {}, stderr: () => {}, interactive: true }, { HOME: home });
   return { asked, steps: plan?.steps.map((step) => step.text), link: plan?.link, plan, kept: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).declined : null };
 }
 
@@ -73,6 +75,11 @@ test("an older panel is updated with its app; one up to date, or a newer one, is
 
 test("the link of a panel that was not updated uses the version there is", async () => {
   assert.equal((await ask({ ...WHOLE, link: false }, [false, true], { latest: "0.2.0" })).link, "0.1.0");
+});
+
+test("--computer offers the link again, since its setting stays on when publishing failed", async () => {
+  assert.deepEqual((await ask(WHOLE, [])).asked, []);
+  assert.equal((await ask(WHOLE, [true], { again: true })).link, "0.1.0");
 });
 
 test("the state comes from the files of the panel, and broken ones do not stop it", () => {
@@ -127,7 +134,7 @@ async function inTerminal(repo, args, talk, { cwd = repo.main, env = {} } = {}) 
     chmodSync(join(repo.tmp, "bin", name), 0o755);
   }
   const script = ["set timeout 40", 'set stty_init "rows 50 cols 250"', `spawn -noecho ${process.execPath} ${CLI} ${args.join(" ")}`, ...talk.flatMap(([text, keys]) => [`expect -exact {${text}} {} timeout { puts "TIMEOUT: ${text}"; exit 9 } eof { puts "EOF: ${text}"; exit 9 }`, "after 300", `send "${keys}"`]), "expect eof", "catch wait result", "exit [lindex $result 3]"].join("\n");
-  const child = spawn("expect", ["-c", script], { cwd, env: { ...process.env, HOME: repo.home, PATH: `${join(repo.tmp, "bin")}:${process.env.PATH}`, FAKE_LOG: join(repo.tmp, "calls.jsonl"), AGENT_KITCHEN_REGISTRY: repo.registry, FAKE_CANDIDATES: "[]", FAKE_BOARD: repo.board, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${join(repo.tmp, "github")}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/", CI: "", AGENT_KITCHEN_LANG: "", TERM: "xterm", ...MAC, ...env } });
+  const child = spawn("expect", ["-c", script], { cwd, env: { ...process.env, HOME: repo.home, XDG_CONFIG_HOME: "", PATH: `${join(repo.tmp, "bin")}:${process.env.PATH}`, FAKE_LOG: join(repo.tmp, "calls.jsonl"), AGENT_KITCHEN_REGISTRY: repo.registry, FAKE_CANDIDATES: "[]", FAKE_BOARD: repo.board, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${join(repo.tmp, "github")}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/", CI: "", AGENT_KITCHEN_LANG: "", TERM: "xterm", ...MAC, ...env } });
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
   child.stderr.on("data", (chunk) => (out += chunk));
@@ -185,4 +192,24 @@ test("in a terminal, the linter's rules are a question of their own, and leaving
   assert.equal(left.status, 0, left.out);
   assert.match(left.out, /No se cambió nada/);
   assert.doesNotMatch(left.out, /panel/);
+});
+
+test("in a terminal, cancelling at the last question keeps nothing: no answer, no decision, no register", terminal, async () => {
+  const repo = installedRepo();
+
+  const r = await inTerminal(repo, ["apply", "--here"], [["Instalo el panel", "n"], ["para la nube", "\\003"]]);
+
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /no se cambió nada/);
+  assert.equal(existsSync(join(repo.home, ".config/agent-kitchen/computer.json")), false);
+  assert.equal(repo.exists(".agents/kitchen.json"), false);
+  assert.deepEqual(boardCalls(repo), []);
+});
+
+test("in a terminal, npx runs where apply was called, as mise has no version of it in the home folder", terminal, async () => {
+  const repo = installedRepo();
+
+  await inTerminal(repo, ["apply", "--computer"], [["Instalo el panel", "\\r"], ["Publico el panel", "n"], ["como app", "n"]]);
+
+  assert.deepEqual(repo.log().filter((call) => call.args.includes("topics-board@0.1.0")).map((call) => call.cwd), [repo.main]);
 });

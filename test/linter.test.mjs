@@ -81,7 +81,7 @@ test("in a flat ESLint config the plugin goes first, in the shapes it knows", as
     ["export default tseslint.config(\n  js,\n);", "export default tseslint.config(\n  ramonSg.configs.recommended,\n  js,\n);"],
   ]) assert.equal(withPlugin(`// @ts-check\nimport js from "x";\n${list}\n`), `// @ts-check\n${head}${expected}\n`);
 
-  for (const text of ['import js from "x";\nexport default js;\n', "export default [];\n", 'import a from "x";\nconst ramonSg = 1;\nexport default [a];\n']) assert.equal(withPlugin(text), null, text);
+  for (const text of ['/*\nimport this first\n*/\nimport js from "x";\nexport default [js];\n', 'import js from "x";\nexport default js;\n', "export default [];\n", 'import a from "x";\nconst ramonSg = 1;\nexport default [a];\n']) assert.equal(withPlugin(text), null, text);
 
   const root = folder({ eslint: "9.0.0" }, { "eslint.config.mjs": 'import js from "x";\nexport default [js];\n' });
   assert.match(await add(root), /reglas activadas/);

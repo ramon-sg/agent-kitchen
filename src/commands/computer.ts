@@ -5,7 +5,7 @@
  */
 import { homedir } from "node:os";
 import { show } from "../banner.js";
-import { askComputer, BOARD_PACKAGE, type ComputerPlan, hasComputer, leftToPerson, publishLink } from "../computer.js";
+import { askComputer, BOARD_PACKAGE, type ComputerPlan, hasComputer, keepAnswers, leftToPerson, publishLink } from "../computer.js";
 import { askYesNo } from "../menu.js";
 import type { Output } from "../output.js";
 import { type Progress, progressFor } from "../progress.js";
@@ -47,8 +47,9 @@ export async function computer(verbose: boolean, out: Output): Promise<number> {
   if (!hasComputer()) return end("error", ui.computer.onlyMac);
   if ((await npmLatest(BOARD_PACKAGE)) === null) return end("error", ui.computer.npmDown);
   setVerbose(verbose);
-  const plan = await askComputer({ confirm: askYesNo, out, again: true });
+  const plan = await askComputer({ confirm: askYesNo, again: true });
   if (plan === null) return end("error", ui.nothingChanged);
+  keepAnswers(plan, out);
   const failed = await runComputer(plan, progressFor(out, verbose), out);
   const idle = plan.steps.length === 0 && plan.link === null;
   return end(failed.length === 0 ? "ok" : "error", idle ? ui.computer.nothing : ui.summary(failed), leftToPerson());

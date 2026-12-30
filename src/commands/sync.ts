@@ -40,7 +40,7 @@ import { behindUpstream, baseBranch, changedPaths, cloneFromOrigin, originUrl, p
 import { askNoBun, askPath, askPieces, askPlace, askReplace, askSkills, askSteps, askYesNo, type Place } from "../menu.js";
 import { KitError, type Output, UsageError, warn } from "../output.js";
 import { FLOW_PACKAGE, type PieceStatus, SKILLS_MANAGER as SKILLS_MANAGER_PACKAGE, SKILLS_MANIFEST, type Step } from "../piece.js";
-import { askComputer, type ComputerPlan, hasComputer, leftToPerson } from "../computer.js";
+import { askComputer, type ComputerPlan, hasComputer, keepAnswers, leftToPerson } from "../computer.js";
 import { cloudPrepared, cloudStatus, NAME as CLOUD } from "../pieces/cloud.js";
 import { guardStatus, NAME as GUARD } from "../pieces/guard.js";
 import { issueFlowStatus, NAME as FLOW } from "../pieces/issue-flow.js";
@@ -313,7 +313,7 @@ async function chooseSteps(root: string, steps: Step[], options: SyncOptions, ou
   for (const step of suggested) for (const spec of step.downloads) void download(root, spec);
   // With only questions of their own left, there is no menu to show first.
   const path = steps.every((step) => step.asks !== undefined) ? "all" : await askPath(suggested.length);
-  if (path === "leave") return "leave";
+  if (path === null || path === "leave") return path;
   const chosen = path === "all" ? await askAlone(steps) : await askSteps(steps);
   if (chosen === null) return null;
   for (const step of chosen) {
@@ -447,7 +447,7 @@ function topicsOff(options: SyncOptions, saved: Saved | null): boolean {
  */
 async function askBeyond(work: Workplace, options: SyncOptions, beyond: Beyond, cloud: boolean, out: Output): Promise<boolean> {
   if (hasComputer() && !topicsOff(options, readDecisions(work.root))) {
-    const plan = await askComputer({ confirm: askYesNo, out, again: false });
+    const plan = await askComputer({ confirm: askYesNo, again: false });
     if (plan === null) return false;
     beyond.plan = plan;
   }
@@ -456,6 +456,7 @@ async function askBeyond(work: Workplace, options: SyncOptions, beyond: Beyond, 
     if (answer === null) return false;
     beyond.cloud = answer;
   }
+  if (beyond.plan !== null) keepAnswers(beyond.plan, out);
   return true;
 }
 
@@ -535,6 +536,7 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
   for (const warning of saved?.warnings ?? []) warn(out, warning);
   if (options.pieces) {
     if (!(await choosePieces(root, saved, pr, out))) {
+      beyond.left = true;
       out.stdout(`${ui.nothingChanged}\n`);
       return 0;
     }
@@ -608,7 +610,13 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
   };
   const hasCloud = !skip.includes(CLOUD) && statuses.some((status) => status.name === CLOUD && status.installed);
   if (steps.length === 0) {
-    if (asks && !(await askBeyond(work, options, beyond, hasCloud, out))) beyond.left = true;
+    if (asks && !(await askBeyond(work, options, beyond, hasCloud, out))) {
+      beyond.left = true;
+      dropRunner();
+      if (wrote) return endWithoutSteps(ui.noSteps("leave", wrote));
+      warn(out, ui.nothingChangedWarning);
+      return 1;
+    }
     if (saves) wrote = saveDecisions(root, saved, statuses, [], pr, out) || wrote;
     return endWithoutSteps(beyond.plan?.steps.length || beyond.plan?.link ? ui.repoUpToDate : ui.upToDate);
   }

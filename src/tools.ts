@@ -15,7 +15,6 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { homedir } from "node:os";
 import { effectiveRunner, readRunnerConfig, RunnerFileError, setTool, toolCommand, toolCommandText, writeRunnerConfig, type Runner, type RunnerConfig } from "@ramon-sg/runner";
 import { KitError } from "./output.js";
 
@@ -521,19 +520,22 @@ function personalRunner(): Runner {
 }
 
 /**
- * Runs a tool that is of the person's computer and not of a repo: from the home folder, with
- * no `runner.json` in between.
+ * Runs a tool that is of the person's computer and not of a repo, with no `runner.json` in
+ * between. It runs in the current folder, where this program could run: with a version manager
+ * such as mise, npx may have no version in the home folder.
  * @param spec - The package and its exact version.
  * @param args - Its arguments.
  * @param shown - Whether it takes the terminal (its output, and its questions).
- * @returns Whether it exited 0, and what it printed if it was kept.
+ * @returns Whether it exited 0, and what it printed if it was kept, with its warnings apart.
  * @example await runPersonal("topics-board@0.1.0", ["service", "install"])
  */
-export async function runPersonal(spec: string, args: string[], shown = false): Promise<ToolRun> {
+export async function runPersonal(spec: string, args: string[], shown = false): Promise<ToolRun & { warnings: string[] }> {
   const { pkg, version } = splitSpec(spec);
   const command = toolCommand(personalRunner(), pkg, version, args);
-  const result = await run(command.file, command.args, { cwd: process.env.HOME || homedir(), inherit: shown || verbose, env: { PATH: personalPath() } });
-  return { ok: result.status === 0, output: `${result.out}${result.err}` };
+  const result = await run(command.file, command.args, { inherit: shown || verbose, env: { PATH: personalPath() } });
+  // npm writes its own notices there too.
+  const warnings = result.err.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !/^npm (?:warn|notice)\b/i.test(line));
+  return { ok: result.status === 0, output: `${result.out}${result.err}`, warnings };
 }
 
 /**

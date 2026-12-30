@@ -42,6 +42,8 @@ export interface ComputerPlan {
   steps: Step[];
   /** The version whose `link` to run, or null. */
   link: string | null;
+  /** Everything the person has said no to, if this run changed it: see keepAnswers. */
+  declined: Thing[] | null;
 }
 
 /** Asks a yes or no; null if the person cancelled. */
@@ -65,6 +67,9 @@ function readObject(file: string): Record<string, unknown> {
     return {};
   }
 }
+
+/** Where the panel looks for `tailscale` besides PATH and two folders of the home. */
+const BIN_FOLDERS = ["/opt/homebrew/bin", "/usr/local/bin"];
 
 /** Whether a program is in PATH. */
 function inPath(name: string, env: NodeJS.ProcessEnv): boolean {
@@ -96,20 +101,26 @@ export function computerState(env: NodeJS.ProcessEnv = process.env): ComputerSta
     panel: existsSync(join(home, BOARD_AGENT)) ? (typeof version === "string" ? version : "") : null,
     link: readObject(join(settings, "board.json")).tailscale === true,
     app: existsSync(join(home, "Applications", "Topics Board.app")),
-    tailscale: inPath("tailscale", env) || existsSync("/Applications/Tailscale.app"),
+    tailscale: inPath("tailscale", { PATH: [env.PATH ?? "", ...BIN_FOLDERS, join(home, ".local", "bin"), join(home, ".bun", "bin")].join(":") }),
     declined: Array.isArray(declined) ? THINGS.filter((thing) => declined.includes(thing)) : [],
   };
 }
 
 /**
- * Keeps what the person said no to.
- * @param declined - It.
+ * Keeps what the person said no to, once no question is left that could cancel the run.
+ * @param plan - What askComputer gave.
+ * @param out - Where to say how to change it.
  * @param env - The environment.
+ * @example keepAnswers(plan, out)
  */
-function saveDeclined(declined: Thing[], env: NodeJS.ProcessEnv): void {
+export function keepAnswers(plan: ComputerPlan, out: Output, env: NodeJS.ProcessEnv = process.env): void {
+  const { declined } = plan;
+  if (declined === null) return;
+  const before = computerState(env).declined;
   const file = join(settingsFolder(env), "computer.json");
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, `${JSON.stringify({ ...readObject(file), declined }, null, 2)}\n`, { mode: 0o600 });
+  if (declined.some((thing) => !before.includes(thing))) out.stdout(`${ui.computer.remembered}\n`);
 }
 
 /**
@@ -129,6 +140,7 @@ function boardStep(text: Step["text"], version: string, args: string[]): Step {
     run: async (context) => {
       const ran = await runPersonal(spec, args);
       if (!ran.ok) context.fail(ui.pieces.common.failed(`${BOARD_PACKAGE} ${args.join(" ")}`, personalText(spec, args)), ran.output);
+      else for (const line of ran.warnings) context.note(line);
       return ran.ok;
     },
   };
@@ -137,7 +149,6 @@ function boardStep(text: Step["text"], version: string, args: string[]): Step {
 /** What the questions need. */
 export interface AskOptions {
   confirm: Confirm;
-  out: Output;
   /** Ask also what the person said no to (`--computer`). */
   again: boolean;
   env?: NodeJS.ProcessEnv;
@@ -149,16 +160,16 @@ export interface AskOptions {
 /**
  * Asks, one by one, for what the computer lacks: the panel (or its update), its address for
  * the phone if there is Tailscale, and its app. Without a panel there is nothing else to ask.
- * Nothing is installed here. The answers are only kept once every question has one.
+ * Nothing is installed nor kept here.
  * @param options - See AskOptions.
  * @returns What to do, or null if the person cancelled.
- * @example (await askComputer({ confirm, out, again: false }))?.steps.length // 1
+ * @example (await askComputer({ confirm, again: false }))?.steps.length // 1
  */
 export async function askComputer(options: AskOptions): Promise<ComputerPlan | null> {
-  const { confirm, out, again, env = process.env } = options;
+  const { confirm, again, env = process.env } = options;
   const state = options.state ?? computerState(env);
   const said = ui.computer;
-  const plan: ComputerPlan = { steps: [], link: null };
+  const plan: ComputerPlan = { steps: [], link: null, declined: null };
   const declined = new Set(state.declined);
   const wants = (thing: Thing): boolean => again || !state.declined.includes(thing);
   if (state.panel === null && !wants("panel")) return plan;
@@ -188,7 +199,8 @@ export async function askComputer(options: AskOptions): Promise<ComputerPlan | n
   if (updates || !isRelease(version)) version = latest;
 
   if (state.panel !== null || plan.steps.length > 0) {
-    if (state.tailscale && !state.link && wants("link")) {
+    // The setting is on also when publishing failed, so `--computer` offers it again.
+    if (state.tailscale && (again || !state.link) && wants("link")) {
       const answer = await ask("link", said.askLink, true);
       if (answer === null) return null;
       if (answer) plan.link = version;
@@ -201,8 +213,7 @@ export async function askComputer(options: AskOptions): Promise<ComputerPlan | n
   }
 
   const kept = THINGS.filter((thing) => declined.has(thing));
-  if (kept.join() !== state.declined.join()) saveDeclined(kept, env);
-  if (kept.some((thing) => !state.declined.includes(thing))) out.stdout(`${said.remembered}\n`);
+  if (kept.join() !== state.declined.join()) plan.declined = kept;
   return plan;
 }
 

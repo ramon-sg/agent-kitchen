@@ -68,17 +68,17 @@ export function skillOptions(candidates: Candidate[]): Record<string, { value: s
 /**
  * Asks what to do: everything suggested, pick step by step, or leave.
  * @param count - How many steps are suggested; with none, the option to do them is not shown.
- * @returns The answer; "leave" if the person cancelled.
+ * @returns The answer, or null if the person cancelled.
  * @example await askPath(4) // "all"
  */
-export async function askPath(count: number): Promise<Path> {
+export async function askPath(count: number): Promise<Path | null> {
   localKeys();
   const all = { value: "all" as const, label: ui.menu.all(count), hint: ui.menu.recommended };
   const answer = await select<Path>({
     message: ui.menu.whatNow,
     options: [...(count === 0 ? [] : [all]), { value: "pick", label: ui.menu.pick }, { value: "leave", label: count === 0 ? ui.menu.nothing : ui.menu.leave }],
   });
-  return isCancel(answer) ? "leave" : answer;
+  return isCancel(answer) ? null : answer;
 }
 
 /**

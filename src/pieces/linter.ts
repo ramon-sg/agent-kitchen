@@ -87,6 +87,9 @@ export function withPlugin(text: string): string | null {
   const first = /^import /m.exec(text);
   const [list] = lists;
   if (lists.length !== 1 || list === undefined || first === null || first.index > list.index || /\bramonSg\b/.test(text)) return null;
+  // A line of a comment may start with "import " too.
+  const before = text.slice(0, first.index);
+  if (before.lastIndexOf("/*") > before.lastIndexOf("*/")) return null;
   const at = list.index + list[0].length;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const line = /^\r?\n([ \t]*)/.exec(text.slice(at));
