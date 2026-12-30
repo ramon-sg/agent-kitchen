@@ -1,0 +1,188 @@
+// Tests of what apply offers for the person's computer: which questions come, what a no leaves
+// behind, that nothing is installed without a terminal, and whole runs in a terminal (with
+// `expect`, where there is one). npx is the fake one and HOME is temporary: nothing of the real
+// computer is touched.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { askComputer, computerState } from "../dist/computer.js";
+import { installedRepo, NPM } from "./helpers.mjs";
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "cli.js");
+const NOTHING = { panel: null, link: false, app: false, tailscale: true, declined: [] };
+const WHOLE = { panel: "0.1.0", link: true, app: true, tailscale: true, declined: [] };
+
+// Asks with a state and the answers in order; gives the questions, the plan and what was kept.
+async function ask(state, answers, { latest = "0.1.0", again = false } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "agent-kitchen-home-"));
+  const asked = [];
+  const confirm = async (message) => {
+    asked.push(/^¿(\S+ \S+)/.exec(message)[1]);
+    assert.ok(answers.length > 0, `not expected: ${message}`);
+    return answers.shift();
+  };
+  const plan = await askComputer({ confirm, out: { stdout: () => {}, stderr: () => {}, interactive: true }, again, env: { HOME: home }, state: { ...NOTHING, ...state }, latest });
+  const file = join(home, ".config", "agent-kitchen", "computer.json");
+  return { asked, steps: plan?.steps.map((step) => step.text), link: plan?.link, plan, kept: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).declined : null };
+}
+
+test("without the panel it asks for it, then for its link and its app", async () => {
+  const r = await ask({}, [true, true, true]);
+
+  assert.deepEqual(r.asked, ["Instalo el", "Publico el", "Instalo también"]);
+  assert.deepEqual(r.steps, [{ kind: "board-install", version: "0.1.0" }, { kind: "board-app", version: "0.1.0" }]);
+  assert.equal(r.link, "0.1.0");
+  assert.equal(r.kept, null);
+});
+
+test("a no to the panel ends the questions and is kept; --computer asks again and a yes forgets it", async () => {
+  const no = await ask({}, [false]);
+  assert.deepEqual([no.asked.length, no.steps, no.link, no.kept], [1, [], null, ["panel"]]);
+
+  assert.deepEqual((await ask({ declined: ["panel"] }, [])).asked, []);
+
+  const again = await ask({ declined: ["panel"] }, [true, false, false], { again: true });
+  assert.deepEqual([again.steps.length, again.kept], [1, ["link", "app"]]);
+});
+
+test("a cancelled question installs nothing and keeps no answer", async () => {
+  const r = await ask({}, [true, false, null]);
+
+  assert.deepEqual([r.plan, r.kept], [null, null]);
+});
+
+test("without Tailscale there is no link to ask for, and without npm nothing at all", async () => {
+  assert.deepEqual((await ask({ tailscale: false }, [true, false])).asked, ["Instalo el", "Instalo también"]);
+  assert.deepEqual((await ask({}, [], { latest: null })).asked, []);
+});
+
+test("an older panel is updated with its app; one up to date, or a newer one, is left alone", async () => {
+  const r = await ask(WHOLE, [true], { latest: "0.2.0" });
+  assert.deepEqual(r.steps, [{ kind: "board-update", from: "0.1.0", to: "0.2.0" }, { kind: "board-app", version: "0.2.0" }]);
+
+  const no = await ask(WHOLE, [false], { latest: "0.2.0" });
+  assert.deepEqual([no.steps, no.kept], [[], null]);
+
+  assert.deepEqual((await ask(WHOLE, [])).asked, []);
+  assert.deepEqual((await ask({ ...WHOLE, panel: "0.3.0" }, [], { latest: "0.2.0" })).asked, []);
+});
+
+test("the link of a panel that was not updated uses the version there is", async () => {
+  assert.equal((await ask({ ...WHOLE, link: false }, [false, true], { latest: "0.2.0" })).link, "0.1.0");
+});
+
+test("the state comes from the files of the panel, and broken ones do not stop it", () => {
+  const home = mkdtempSync(join(tmpdir(), "agent-kitchen-home-"));
+  const env = { HOME: home, PATH: "" };
+  const write = (path, text) => {
+    mkdirSync(dirname(join(home, path)), { recursive: true });
+    writeFileSync(join(home, path), text);
+  };
+  assert.deepEqual({ ...computerState(env), tailscale: false }, { ...NOTHING, tailscale: false });
+
+  write("Library/LaunchAgents/com.ramon-sg.topics-board.plist", "<plist/>");
+  write("Library/Application Support/topics-board/current/package.json", '{"version":"0.1.0"}');
+  write("Applications/Topics Board.app/x", "");
+  write(".config/agent-kitchen/board.json", '{"tailscale":true}');
+  write(".config/agent-kitchen/computer.json", '{"declined":["app","other"]}');
+  assert.deepEqual({ ...computerState(env), tailscale: true }, { ...WHOLE, declined: ["app"] });
+
+  write("Library/Application Support/topics-board/current/package.json", "{");
+  write(".config/agent-kitchen/computer.json", "null");
+  assert.deepEqual([computerState(env).panel, computerState(env).declined], ["", []]);
+});
+
+const BOARD_NPM = JSON.stringify({ ...NPM, "topics-board": "0.1.0" });
+const MAC = { NODE_OPTIONS: "--import=data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})", FAKE_NPM: BOARD_NPM };
+const boardCalls = (repo) => repo.log().map((call) => call.args.join(" ")).filter((args) => args.includes("topics-board"));
+
+test("--yes, --dry-run and a run without a terminal install nothing on the computer", () => {
+  for (const args of [["--yes"], ["--dry-run"], []]) {
+    const repo = installedRepo();
+    repo.cli(["apply", ...args], { env: MAC });
+    assert.deepEqual(boardCalls(repo), [], args.join());
+  }
+});
+
+test("--computer needs a terminal and goes alone", () => {
+  const repo = installedRepo();
+
+  assert.match(repo.cli(["apply", "--computer"], { env: MAC }).err, /córrelo en una terminal/);
+  assert.match(repo.cli(["apply", "--computer", "--yes"], { env: MAC }).err, /usa --computer solo/);
+  assert.match(repo.cli(["doctor", "--computer"], { env: MAC }).err, /doctor no lleva opciones/);
+});
+
+// Runs the CLI in a real terminal with `expect`: waits for each text and sends its keys.
+async function inTerminal(repo, args, talk, { cwd = repo.main, env = {} } = {}) {
+  // An environment as cli() gives it, and the fake registry ready.
+  repo.cli(["--version"], { env: { ...MAC, ...env } });
+  writeFileSync(join(repo.tmp, "calls.jsonl"), "");
+  // A gh without a session, and a tailscale, which is only looked for.
+  for (const name of ["gh", "tailscale"]) {
+    writeFileSync(join(repo.tmp, "bin", name), "#!/bin/sh\nexit 1\n");
+    chmodSync(join(repo.tmp, "bin", name), 0o755);
+  }
+  const script = ["set timeout 40", 'set stty_init "rows 50 cols 250"', `spawn -noecho ${process.execPath} ${CLI} ${args.join(" ")}`, ...talk.flatMap(([text, keys]) => [`expect -exact {${text}} {} timeout { puts "TIMEOUT: ${text}"; exit 9 } eof { puts "EOF: ${text}"; exit 9 }`, "after 300", `send "${keys}"`]), "expect eof", "catch wait result", "exit [lindex $result 3]"].join("\n");
+  const child = spawn("expect", ["-c", script], { cwd, env: { ...process.env, HOME: repo.home, PATH: `${join(repo.tmp, "bin")}:${process.env.PATH}`, FAKE_LOG: join(repo.tmp, "calls.jsonl"), AGENT_KITCHEN_REGISTRY: repo.registry, FAKE_CANDIDATES: "[]", FAKE_BOARD: repo.board, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${join(repo.tmp, "github")}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/", CI: "", AGENT_KITCHEN_LANG: "", TERM: "xterm", ...MAC, ...env } });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  child.stderr.on("data", (chunk) => (out += chunk));
+  const status = await new Promise((resolve) => child.on("close", resolve));
+  return { status, out };
+}
+const terminal = { skip: spawnSync("expect", ["-v"]).status === 0 ? false : "no expect here", timeout: 90_000 };
+
+test("in a terminal, --computer installs the panel, its link and its app, outside any repo", terminal, async () => {
+  const repo = installedRepo();
+
+  const r = await inTerminal(repo, ["apply", "--computer"], [["Instalo el panel", "\\r"], ["Publico el panel", "\\r"], ["como app", "y"]], { cwd: repo.home, env: { PATH: `${join(repo.tmp, "bin")}:${process.env.PATH}` } });
+
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(boardCalls(repo), ["--yes topics-board@0.1.0 service install", "--yes topics-board@0.1.0 app install", "--yes topics-board@0.1.0 link"]);
+  assert.match(r.out, /gh auth login/);
+});
+
+test("in a terminal, a repo that is up to date still gets the questions of the computer and the cloud", terminal, async () => {
+  const repo = installedRepo();
+
+  const r = await inTerminal(repo, ["apply", "--here"], [["Instalo el panel", "\\r"], ["Publico el panel", "n"], ["como app", "\\r"], ["para la nube", "y"]]);
+
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(boardCalls(repo), ["--yes topics-board@0.1.0 service install"]);
+  assert.ok(repo.log().some((call) => call.args.join(" ").endsWith("agent-cloud-kit prepare")), r.out);
+  assert.deepEqual(JSON.parse(readFileSync(join(repo.home, ".config/agent-kitchen/computer.json"), "utf8")).declined, ["link", "app"]);
+});
+
+test("in a terminal, a panel that fails is said, and its link and app wait", terminal, async () => {
+  const repo = installedRepo();
+
+  const r = await inTerminal(repo, ["apply", "--computer"], [["Instalo el panel", "\\r"], ["Publico el panel", "\\r"], ["como app", "y"]], { env: { FAKE_FAIL: "service install" } });
+
+  assert.equal(r.status, 1, r.out);
+  assert.equal(boardCalls(repo).length, 1);
+  assert.match(r.out, /npx --yes topics-board@0\.1\.0 service install/);
+});
+
+test("in a terminal, the linter's rules are a question of their own, and leaving asks nothing else", terminal, async () => {
+  const repo = installedRepo();
+  repo.write("package.json", { devDependencies: { ...repo.read("package.json").devDependencies, oxlint: "1.90.0" } });
+  const env = { FAKE_NPM: JSON.stringify({ ...NPM, "topics-board": "0.1.0", "@ramon-sg/eslint-plugin": "0.1.0" }) };
+
+  const r = await inTerminal(repo, ["apply", "--here"], [["Sumo al linter", "y"], ["Instalo el panel", "n"], ["para la nube", "n"]], { env });
+
+  assert.equal(r.status, 0, r.out);
+  assert.equal(repo.read("package.json").devDependencies["@ramon-sg/eslint-plugin"], "^0.1.0");
+  assert.equal(repo.read(".oxlintrc.json").rules["ramon-sg/todo-needs-issue"], "error");
+  assert.equal(repo.read(".agents/kitchen.json").pieces.linter, true);
+  assert.deepEqual(boardCalls(repo), []);
+
+  const behind = installedRepo({ general: "v0.1.0" });
+  const left = await inTerminal(behind, ["apply", "--here"], [["Qué hago", "\\033\\[A\\r"]]);
+  assert.equal(left.status, 0, left.out);
+  assert.match(left.out, /No se cambió nada/);
+  assert.doesNotMatch(left.out, /panel/);
+});

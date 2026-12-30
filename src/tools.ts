@@ -13,8 +13,9 @@
  * The tools run quietly: their output is kept and shown only when they fail, so the person
  * reads one line per step. `--verbose` shows it as it comes.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { effectiveRunner, readRunnerConfig, RunnerFileError, setTool, toolCommand, toolCommandText, writeRunnerConfig, type Runner, type RunnerConfig } from "@ramon-sg/runner";
 import { KitError } from "./output.js";
 
@@ -504,4 +505,57 @@ export async function runInstall(root: string, manager: string): Promise<ToolRun
 export async function captureToolWithout(root: string, args: string[], unset: string[]): Promise<{ out: string; err: string; status: number | null }> {
   const command = toolInvocation(root, args);
   return run(command.file, command.args, { cwd: root, unset });
+}
+
+/** The folder `bun x --bun` puts first in PATH, where `node` is Bun. */
+const BUN_NODE = /(?:^|\/)bun-node-[^/]*$/;
+
+/** PATH without the folder where `node` is Bun, for a tool of the person's computer. */
+function personalPath(): string {
+  return (process.env.PATH ?? "").split(":").filter((folder) => !BUN_NODE.test(folder)).join(":");
+}
+
+/** What runs a tool of the person's computer: npx, or Bun if there is no npx. */
+function personalRunner(): Runner {
+  return spawnSync("npx", ["--version"], { stdio: "ignore", env: { ...process.env, PATH: personalPath() } }).status === 0 ? "node" : "bun";
+}
+
+/**
+ * Runs a tool that is of the person's computer and not of a repo: from the home folder, with
+ * no `runner.json` in between.
+ * @param spec - The package and its exact version.
+ * @param args - Its arguments.
+ * @param shown - Whether it takes the terminal (its output, and its questions).
+ * @returns Whether it exited 0, and what it printed if it was kept.
+ * @example await runPersonal("topics-board@0.1.0", ["service", "install"])
+ */
+export async function runPersonal(spec: string, args: string[], shown = false): Promise<ToolRun> {
+  const { pkg, version } = splitSpec(spec);
+  const command = toolCommand(personalRunner(), pkg, version, args);
+  const result = await run(command.file, command.args, { cwd: process.env.HOME || homedir(), inherit: shown || verbose, env: { PATH: personalPath() } });
+  return { ok: result.status === 0, output: `${result.out}${result.err}` };
+}
+
+/**
+ * The command `runPersonal` runs, for the person.
+ * @param spec - The package and its exact version.
+ * @param args - Its arguments.
+ * @returns The command.
+ * @example personalText("topics-board@0.1.0", ["link"]) // "npx --yes topics-board@0.1.0 link"
+ */
+export function personalText(spec: string, args: string[]): string {
+  const { pkg, version } = splitSpec(spec);
+  return toolCommandText(personalRunner(), pkg, version, args);
+}
+
+/**
+ * Runs a tool in the repo with the terminal for itself, for one that asks things.
+ * @param root - The repo.
+ * @param args - The package and its arguments.
+ * @returns Whether it exited 0.
+ * @example await runShown(root, ["agent-cloud-kit@1.1.0", "prepare"])
+ */
+export async function runShown(root: string, args: string[]): Promise<boolean> {
+  const command = toolInvocation(root, args);
+  return (await run(command.file, command.args, { cwd: root, inherit: true })).status === 0;
 }

@@ -72,6 +72,32 @@ export interface Catalog {
   next: (failedInstall: string | null) => string;
   /** The label of the step after apply when agent-cloud-kit is installed. */
   cloudNext: string;
+  /** Whether to prepare the cloud at the end of this run. */
+  cloudAsk: string;
+  /** Before agent-cloud-kit takes the terminal. */
+  cloudStarting: string;
+  /** Nothing to do in the repo, but something on the computer. */
+  repoUpToDate: string;
+  /** What `apply` offers for the person's computer. */
+  computer: {
+    askPanel: string;
+    askUpdate: (from: string, to: string, app: boolean) => string;
+    askLink: string;
+    askApp: string;
+    /** After a no: it is not asked again. */
+    remembered: string;
+    heading: string;
+    linkHeading: string;
+    /** The heading of what only the person can do. */
+    leftToYou: string;
+    noGh: string;
+    noGhSession: string;
+    noTailscale: string;
+    /** `--computer` where there is nothing to do, or it cannot. */
+    nothing: string;
+    onlyMac: string;
+    npmDown: string;
+  };
   /** A new piece left out because no one was asked about it. */
   undecided: (names: string[]) => string;
   /** The repo's own skills left out of a pick. */
@@ -134,6 +160,8 @@ export interface Catalog {
     prAndHere: string;
     piecesAlone: string;
     piecesNeedsTerminal: string;
+    computerAlone: string;
+    computerNeedsTerminal: string;
     prNeedsOrigin: string;
     /** The title of the block of an error that stops the command. */
     stopped: string;
@@ -147,6 +175,10 @@ export interface Catalog {
     recommended: string;
     pick: string;
     leave: string;
+    /** Instead of leaving, when nothing was suggested. */
+    nothing: string;
+    yes: string;
+    no: string;
     whichSteps: string;
     whichPieces: string;
     whichSkills: string;
@@ -333,6 +365,18 @@ export interface Catalog {
       answers: (port: number) => string;
       silent: (port: number, command: string) => string;
       portTaken: (port: number, command: string) => string;
+      /** Not installed, in a repo with topics. */
+      missing: string;
+    };
+    /** The lint rules against unexplained shortcuts. */
+    linter: {
+      summary: string;
+      installed: string;
+      ask: string;
+      configured: string;
+      /** The config could not be changed safely: what to add. */
+      byHand: (lines: string) => string;
+      missing: string;
     };
     topics: {
       summary: string;
@@ -359,7 +403,6 @@ export interface Catalog {
       noSkill: string;
       checkNoHook: string;
       checkNoCi: string;
-      checkLinter: (command: string) => string;
     };
     agentsMd: {
       summary: string;

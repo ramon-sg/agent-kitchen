@@ -36,6 +36,10 @@ export type StepText =
   | { kind: "skills-link" }
   | { kind: "topics-setup"; version: string }
   | { kind: "topics-register"; version: string }
+  | { kind: "linter-rules"; version: string }
+  | { kind: "board-install"; version: string }
+  | { kind: "board-update"; from: MaybeVersion; to: string }
+  | { kind: "board-app"; version: string }
   | { kind: "agents-md"; rule: boolean; claudeImport: boolean }
   | { kind: "install-deps"; manager: string };
 

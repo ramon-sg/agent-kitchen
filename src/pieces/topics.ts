@@ -8,13 +8,13 @@
  * nothing depends on the words of `kept`.
  * From 0.9.0, `issue-flow topics register` notes on the person's computer where the repo's
  * checkout is. It runs after `setup`, or as a step of its own when the topics are already set
- * up, and writes nothing in the repo. The clone of `--pr` and a CI are not the person's
- * checkout: nothing is registered there, and doctor says it later.
+ * up, and writes nothing in the repo. The clone of `--pr` is not the person's checkout, so that
+ * run registers the checkout it came from, at its end. In CI nothing is registered.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type Context, DECISIONS, FLOW_PACKAGE, type PieceStatus, type Step } from "../piece.js";
-import { dependencyVersion, isObject, isPrClone, packageManager, readJson, repoHooks } from "../repo.js";
+import { isObject, isPrClone, readJson, repoHooks } from "../repo.js";
 import { toolVersion } from "../runner-mode.js";
 import { lockedSkills } from "../skills-files.js";
 import { captureTool, compareVersions, isRelease, repoMode, toolText } from "../tools.js";
@@ -36,13 +36,6 @@ const FOLDER = "docs/topics";
 /** A line that runs the flow's `topics check` and is not a comment, as `topics setup` tells its own. */
 const OUR_LINE = new RegExp(String.raw`^(?![ \t]*#).*${FLOW_PACKAGE}@[^\s"']+.*\btopics check\b`, "m");
 
-/** The linters whose repos the lint plugin is for, and the plugin. */
-const LINTERS = ["oxlint", "eslint"];
-const PLUGIN = "@ramon-sg/eslint-plugin";
-
-/** How each package manager adds a development dependency. */
-const ADD: Record<string, string> = { npm: "npm install -D", pnpm: "pnpm add -D", yarn: "yarn add -D", bun: "bun add -d" };
-
 /** What `topics setup --json` tells. */
 interface Report {
   changes: string[];
@@ -61,7 +54,7 @@ interface Registered {
  * @param root - The repo.
  * @returns True if `docs/topics/` is a folder.
  */
-function hasTopics(root: string): boolean {
+export function hasTopics(root: string): boolean {
   const path = join(root, FOLDER);
   return existsSync(path) && statSync(path).isDirectory();
 }
@@ -188,6 +181,21 @@ async function registerCheckout(context: Context, version: string): Promise<stri
 }
 
 /**
+ * Registers the person's checkout after a run of `--pr`, whose steps only saw the clone.
+ * @param clone - The clone, as the run left it.
+ * @param checkout - The checkout it came from.
+ * @returns What to say, or null if there was nothing to register.
+ * @example await registerAfterPr(clone, checkout) // "repo registrado en este computador: /code/shop"
+ */
+export async function registerAfterPr(clone: string, checkout: string): Promise<string | null> {
+  const version = pinnedFlow(clone);
+  if (!hasTopics(clone) || !canRegister(checkout, version)) return null;
+  const { report, reason } = await register(checkout, version, []);
+  if (report === null) return ui.pieces.topics.notRegistered(reason, registerText(checkout, version));
+  return isPending(report) ? ui.pieces.topics.registered(report.path, report.was) : null;
+}
+
+/**
  * Whether the repo lacks the flow's `topics` skill and has not said no to the skills. A new
  * skill is an unticked step, so a repo with skills can get topics without it.
  * @param root - The repo.
@@ -311,17 +319,6 @@ function runsCheck(root: string, path: string): boolean {
 }
 
 /**
- * The note that says how to add the lint plugin, for a repo with Oxlint or ESLint and without it.
- * @param root - The repo.
- * @returns The check, or nothing. The linter's config is never touched.
- */
-function linterChecks(root: string): Check[] {
-  const pkg = readJson(root, "package.json");
-  if (!LINTERS.some((name) => dependencyVersion(pkg, name) !== null) || dependencyVersion(pkg, PLUGIN) !== null) return [];
-  return [{ name: `${NAME}: linter`, status: "info", detail: ui.pieces.topics.checkLinter(`${ADD[packageManager(root)] ?? ADD.npm} ${PLUGIN}`) }];
-}
-
-/**
  * Whether `topics setup` has nothing left to write, at the repo's version.
  * @param root - The repo.
  * @returns The check.
@@ -353,8 +350,7 @@ async function registerChecks(root: string): Promise<Check[]> {
 
 /**
  * Whether the repo's topics are set up, and what only gets noted: the missing skill, a push
- * hook or CI that does not run the check, a checkout not registered on this computer, and the
- * lint plugin.
+ * hook or CI that does not run the check, and a checkout not registered on this computer.
  * @param root - The repo.
  * @returns The checks; none without `docs/topics/`.
  * @example (await topicsChecks(root))[0].status // "ok"
@@ -366,5 +362,5 @@ export async function topicsChecks(root: string): Promise<Check[]> {
   if (lacksSkill(root)) checks.push({ name: `${NAME}: skill`, status: "info", detail: said.noSkill });
   if (!runsCheck(root, hookFile(root))) checks.push({ name: `${NAME}: hook`, status: "info", detail: said.checkNoHook });
   if (!workflows(root).some((path) => runsCheck(root, path))) checks.push({ name: `${NAME}: CI`, status: "info", detail: said.checkNoCi });
-  return [...checks, ...(await registerChecks(root)), ...linterChecks(root)];
+  return [...checks, ...(await registerChecks(root))];
 }

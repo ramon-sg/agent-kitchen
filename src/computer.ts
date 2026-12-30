@@ -1,0 +1,239 @@
+/**
+ * @file What `apply` offers for the person's computer and not for the repo: the topics panel
+ * (`topics-board`), its address for the phone and its Mac app. Each is a question of its own,
+ * only in a terminal on macOS and never with `--yes` or in CI. A no is kept in
+ * `~/.config/agent-kitchen/computer.json`, for every repo; `apply --computer` asks again.
+ * agent-kitchen only runs the panel's own commands, which own their files.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join } from "node:path";
+import type { Output } from "./output.js";
+import type { Step } from "./piece.js";
+import { isObject } from "./repo.js";
+import { ui } from "./texts/index.js";
+import { compareVersions, isRelease, npmLatest, personalText, runPersonal } from "./tools.js";
+
+/** The panel on npm, and its piece's name in the steps. */
+export const BOARD_PACKAGE = "topics-board";
+
+/** The panel's LaunchAgent, from the home folder. */
+export const BOARD_AGENT = join("Library", "LaunchAgents", "com.ramon-sg.topics-board.plist");
+
+/** The things a person can say no to. */
+type Thing = "panel" | "link" | "app";
+const THINGS: Thing[] = ["panel", "link", "app"];
+
+/** What the computer has. */
+export interface ComputerState {
+  /** The version of the installed panel; "" if it cannot be read, null without a panel. */
+  panel: string | null;
+  /** Whether the panel publishes its address. */
+  link: boolean;
+  app: boolean;
+  tailscale: boolean;
+  /** What the person said no to. */
+  declined: Thing[];
+}
+
+/** What to do on the computer. */
+export interface ComputerPlan {
+  steps: Step[];
+  /** The version whose `link` to run, or null. */
+  link: string | null;
+}
+
+/** Asks a yes or no; null if the person cancelled. */
+export type Confirm = (message: string, initial: boolean) => Promise<boolean | null>;
+
+/** The home folder. */
+const homeOf = (env: NodeJS.ProcessEnv): string => env.HOME || homedir();
+
+/** The folder of agent-kitchen's settings of this computer, the one `board.json` is in. */
+function settingsFolder(env: NodeJS.ProcessEnv): string {
+  const xdg = env.XDG_CONFIG_HOME;
+  return join(xdg !== undefined && isAbsolute(xdg) ? xdg : join(homeOf(env), ".config"), "agent-kitchen");
+}
+
+/** A JSON object of the computer, or an empty one if it is missing or cannot be used. */
+function readObject(file: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+    return isObject(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Whether a program is in PATH. */
+function inPath(name: string, env: NodeJS.ProcessEnv): boolean {
+  return (env.PATH ?? "").split(":").some((folder) => folder !== "" && existsSync(join(folder, name)));
+}
+
+/**
+ * Whether agent-kitchen may offer things for this computer: a Mac, and not a CI.
+ * @param env - The environment.
+ * @returns True if so.
+ * @example hasComputer(process.env) // true
+ */
+export function hasComputer(env: NodeJS.ProcessEnv = process.env): boolean {
+  return process.platform === "darwin" && ["", "0", "false"].includes(env.CI ?? "");
+}
+
+/**
+ * What the computer has, read from the disk.
+ * @param env - The environment.
+ * @returns It.
+ * @example computerState().panel // "0.1.0"
+ */
+export function computerState(env: NodeJS.ProcessEnv = process.env): ComputerState {
+  const home = homeOf(env);
+  const settings = settingsFolder(env);
+  const { version } = readObject(join(home, "Library", "Application Support", BOARD_PACKAGE, "current", "package.json"));
+  const { declined } = readObject(join(settings, "computer.json"));
+  return {
+    panel: existsSync(join(home, BOARD_AGENT)) ? (typeof version === "string" ? version : "") : null,
+    link: readObject(join(settings, "board.json")).tailscale === true,
+    app: existsSync(join(home, "Applications", "Topics Board.app")),
+    tailscale: inPath("tailscale", env) || existsSync("/Applications/Tailscale.app"),
+    declined: Array.isArray(declined) ? THINGS.filter((thing) => declined.includes(thing)) : [],
+  };
+}
+
+/**
+ * Keeps what the person said no to.
+ * @param declined - It.
+ * @param env - The environment.
+ */
+function saveDeclined(declined: Thing[], env: NodeJS.ProcessEnv): void {
+  const file = join(settingsFolder(env), "computer.json");
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, `${JSON.stringify({ ...readObject(file), declined }, null, 2)}\n`, { mode: 0o600 });
+}
+
+/**
+ * A step that runs a command of the panel quietly.
+ * @param text - What it does.
+ * @param version - The panel's version.
+ * @param args - The command.
+ * @returns The step.
+ */
+function boardStep(text: Step["text"], version: string, args: string[]): Step {
+  const spec = `${BOARD_PACKAGE}@${version}`;
+  return {
+    piece: BOARD_PACKAGE,
+    checked: true,
+    downloads: [],
+    text,
+    run: async (context) => {
+      const ran = await runPersonal(spec, args);
+      if (!ran.ok) context.fail(ui.pieces.common.failed(`${BOARD_PACKAGE} ${args.join(" ")}`, personalText(spec, args)), ran.output);
+      return ran.ok;
+    },
+  };
+}
+
+/** What the questions need. */
+export interface AskOptions {
+  confirm: Confirm;
+  out: Output;
+  /** Ask also what the person said no to (`--computer`). */
+  again: boolean;
+  env?: NodeJS.ProcessEnv;
+  /** The computer's state and the panel's latest version; read if left out. */
+  state?: ComputerState;
+  latest?: string | null;
+}
+
+/**
+ * Asks, one by one, for what the computer lacks: the panel (or its update), its address for
+ * the phone if there is Tailscale, and its app. Without a panel there is nothing else to ask.
+ * Nothing is installed here. The answers are only kept once every question has one.
+ * @param options - See AskOptions.
+ * @returns What to do, or null if the person cancelled.
+ * @example (await askComputer({ confirm, out, again: false }))?.steps.length // 1
+ */
+export async function askComputer(options: AskOptions): Promise<ComputerPlan | null> {
+  const { confirm, out, again, env = process.env } = options;
+  const state = options.state ?? computerState(env);
+  const said = ui.computer;
+  const plan: ComputerPlan = { steps: [], link: null };
+  const declined = new Set(state.declined);
+  const wants = (thing: Thing): boolean => again || !state.declined.includes(thing);
+  if (state.panel === null && !wants("panel")) return plan;
+  const latest = options.latest === undefined ? await npmLatest(BOARD_PACKAGE) : options.latest;
+  if (latest === null) return plan;
+
+  /** Asks for one thing and notes the answer; null if the person cancelled. */
+  const ask = async (thing: Thing, message: string, initial: boolean): Promise<boolean | null> => {
+    const answer = await confirm(message, initial);
+    if (answer === true) declined.delete(thing);
+    if (answer === false) declined.add(thing);
+    return answer;
+  };
+
+  let version = state.panel ?? latest;
+  let updates = false;
+  if (state.panel === null) {
+    const answer = await ask("panel", said.askPanel, true);
+    if (answer === null) return null;
+    if (answer) plan.steps.push(boardStep({ kind: "board-install", version: latest }, latest, ["service", "install"]));
+  } else if (!isRelease(state.panel) || compareVersions(latest, state.panel) > 0) {
+    const answer = await confirm(said.askUpdate(state.panel || "?", latest, state.app), true);
+    if (answer === null) return null;
+    updates = answer;
+    if (answer) plan.steps.push(boardStep({ kind: "board-update", from: state.panel || null, to: latest }, latest, ["service", "install"]));
+  }
+  if (updates || !isRelease(version)) version = latest;
+
+  if (state.panel !== null || plan.steps.length > 0) {
+    if (state.tailscale && !state.link && wants("link")) {
+      const answer = await ask("link", said.askLink, true);
+      if (answer === null) return null;
+      if (answer) plan.link = version;
+    }
+    if (!state.app && wants("app")) {
+      const answer = await ask("app", said.askApp, false);
+      if (answer === null) return null;
+      if (answer) plan.steps.push(boardStep({ kind: "board-app", version }, version, ["app", "install"]));
+    } else if (state.app && updates) plan.steps.push(boardStep({ kind: "board-app", version }, version, ["app", "install"]));
+  }
+
+  const kept = THINGS.filter((thing) => declined.has(thing));
+  if (kept.join() !== state.declined.join()) saveDeclined(kept, env);
+  if (kept.some((thing) => !state.declined.includes(thing))) out.stdout(`${said.remembered}\n`);
+  return plan;
+}
+
+/**
+ * Publishes the panel for the phone, with its address and QR straight on the terminal.
+ * @param version - The panel's version.
+ * @param out - Where to write.
+ * @returns Whether it worked.
+ */
+export async function publishLink(version: string, out: Output): Promise<boolean> {
+  const spec = `${BOARD_PACKAGE}@${version}`;
+  out.stdout(`\n${ui.computer.linkHeading}\n`);
+  const { ok } = await runPersonal(spec, ["link"], true);
+  if (!ok) out.stderr(`  ${ui.pieces.common.failed(`${BOARD_PACKAGE} link`, personalText(spec, ["link"]))}\n`);
+  return ok;
+}
+
+/**
+ * What only the person can do on this computer, with the command or the page.
+ * @param env - The environment.
+ * @returns The lines; none if nothing is missing.
+ * @example leftToPerson() // ["gh no tiene sesión: corre 'gh auth login'"]
+ */
+export function leftToPerson(env: NodeJS.ProcessEnv = process.env): string[] {
+  const said = ui.computer;
+  const lines: string[] = [];
+  if (!inPath("gh", env)) lines.push(said.noGh);
+  else if (spawnSync("gh", ["auth", "status"], { env, stdio: "ignore", timeout: 10_000 }).status === 1) lines.push(said.noGhSession);
+  if (hasComputer(env)) {
+    const state = computerState(env);
+    if (state.panel !== null && !state.tailscale && !state.declined.includes("link")) lines.push(said.noTailscale);
+  }
+  return lines;
+}

@@ -12,13 +12,14 @@ import { NAME as AGENTS_MD } from "./pieces/agents-md.js";
 import { NAME as CLOUD } from "./pieces/cloud.js";
 import { NAME as GUARD } from "./pieces/guard.js";
 import { NAME as ISSUE_FLOW } from "./pieces/issue-flow.js";
+import { NAME as LINTER } from "./pieces/linter.js";
 import { NAME as SKILLS } from "./pieces/skills.js";
 import { NAME as TOPICS } from "./pieces/topics.js";
 
 export { DECISIONS };
 
 /** The pieces a repo can decide on, in the order sync runs them. */
-export const DECIDABLE: string[] = [ISSUE_FLOW, CLOUD, GUARD, SKILLS, TOPICS, AGENTS_MD];
+export const DECIDABLE: string[] = [ISSUE_FLOW, CLOUD, GUARD, SKILLS, TOPICS, AGENTS_MD, LINTER];
 
 /** What was read from the decisions file. */
 export interface Saved {

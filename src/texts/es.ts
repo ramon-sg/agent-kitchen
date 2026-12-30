@@ -159,6 +159,26 @@ export const es: Catalog = {
         done: `Regla de versiones instaladas agregada a AGENTS.md${also}`,
       };
     },
+    "linter-rules": ({ version }) => ({
+      menu: `Sumar al linter las reglas contra atajos sin explicar (@ramon-sg/eslint-plugin ${version}); pueden dar errores en código que ya existe`,
+      doing: "Sumando al linter las reglas contra atajos sin explicar…",
+      done: `Reglas contra atajos sin explicar sumadas al linter (@ramon-sg/eslint-plugin ${version})`,
+    }),
+    "board-install": ({ version }) => ({
+      menu: `Instalar el panel de temas ${version} en este Mac`,
+      doing: `Instalando el panel de temas ${version} en este Mac…`,
+      done: `Panel de temas ${version} instalado; arranca con tu sesión. Para ver cómo va: npx topics-board service status`,
+    }),
+    "board-update": ({ from, to }) => ({
+      menu: `Actualizar el panel de temas ${from ?? "?"} → ${to}`,
+      doing: `Actualizando el panel de temas a ${to}…`,
+      done: `Panel de temas actualizado a ${to}`,
+    }),
+    "board-app": ({ version }) => ({
+      menu: `Instalar la app del panel ${version} en ~/Applications`,
+      doing: `Armando la app del panel ${version} (descarga unos 120 MB)…`,
+      done: `App del panel ${version} instalada en ~/Applications: Topics Board`,
+    }),
     "install-deps": ({ manager }) => ({
       menu: `Instalar las dependencias con ${manager}`,
       doing: `Instalando las dependencias con ${manager}…`,
@@ -181,6 +201,25 @@ export const es: Catalog = {
   summary: (failed) => (failed.length === 0 ? "Listo." : `Terminó, pero fallaron: ${failed.join("; ")}.`),
   next: (failedInstall) => `Falta: ${failedInstall === null ? "" : `corre '${failedInstall} install', `}revisa el diff y haz commit.`,
   cloudNext: "Siguiente paso para la nube:",
+  cloudAsk: "¿Preparo este repo para la nube de Claude al terminar? Te hará sus propias preguntas y abrirá Claude.",
+  cloudStarting: "Ahora, la nube:",
+  repoUpToDate: "El repo está al día.",
+  computer: {
+    askPanel: "¿Instalo el panel de temas en este Mac? Es uno para todos tus repos: queda abierto y arranca con tu sesión.",
+    askUpdate: (from, to, app) => `¿Actualizo el panel de temas${app ? " y su app" : ""} de este Mac? Tienes ${from}, hay ${to}.${app ? " Cierra la app antes de seguir." : ""}`,
+    askLink: "¿Publico el panel en tu red de Tailscale, para abrirlo desde el iPhone? Solo entras tú. Si tu red usa HTTPS, el nombre de este Mac queda en registros públicos.",
+    askApp: "¿Instalo también el panel como app, con su ícono? Descarga unos 120 MB y ocupa unos 250 MB.",
+    remembered: "Lo que dijiste que no, no lo pregunto más en este Mac. Para cambiarlo: npx agent-kitchen apply --computer",
+    heading: "En este Mac:",
+    linkHeading: "Link del panel para el iPhone",
+    leftToYou: "Te queda a ti:",
+    noGh: "falta gh, que el panel y las skills usan para GitHub: instálalo desde https://cli.github.com y corre 'gh auth login'",
+    noGhSession: "gh no tiene sesión: corre 'gh auth login'",
+    noTailscale: "para abrir el panel desde el iPhone, instala Tailscale en los dos con la misma cuenta y corre 'npx agent-kitchen apply --computer'",
+    nothing: "No hay nada más que instalar en este Mac.",
+    onlyMac: "--computer instala el panel de temas, que solo se instala en macOS y fuera de una CI.",
+    npmDown: "npm no respondió, así que no sé qué versión del panel instalar. Prueba otra vez.",
+  },
   undecided: (names) => `Pieza nueva sin decisión: ${list(names)}. Corre agent-kitchen apply en una terminal para elegir.`,
   ownSkillsKept: (names) => `Se dejan fuera las skills que el repo ya tiene como propias: ${list(names)}. Para reemplazarlas, corre agent-kitchen apply en una terminal.`,
   saved: (file, commits) => `Guardé qué piezas usa el repo en ${file}${commits ? "" : "; commitéalo"}.`,
@@ -216,6 +255,7 @@ export const es: Catalog = {
     usage: (pieces) => `Uso:
   agent-kitchen apply [--yes | --dry-run] [--pr | --here] [--verbose] [--skip <pieza>,...] [--runner bun|node]
   agent-kitchen apply --pieces [--pr | --here]
+  agent-kitchen apply --computer
   agent-kitchen doctor
 
 agent-kitchen revisa cada pieza de las herramientas de agentes del repo (${pieces.join(", ")}),
@@ -231,6 +271,10 @@ el install. En una terminal, sin ninguna de las dos, pregunta; con --yes o sin t
 --here. apply --pieces elige qué piezas usa el repo y lo guarda en .agents/kitchen.json
 (en una terminal, sin --yes ni --dry-run). Córrelo en la copia principal del
 repo, desde tu terminal. Sin subcomando hace lo mismo que apply, por ahora.
+
+En un Mac y en una terminal, apply también ofrece el panel de temas, su link para el iPhone y su
+app. Un no vale para todos los repos. apply --computer hace solo eso, en cualquier carpeta, y
+vuelve a preguntar. --yes nunca instala nada de eso.
 
 doctor corre las revisiones de cada pieza en la versión del repo, sin cambiar nada.
 
@@ -248,6 +292,8 @@ de --pr quedan siempre en español.`,
     prAndHere: "usa --pr o --here, no los dos.",
     piecesAlone: "usa --pieces solo, sin --yes ni --dry-run.",
     piecesNeedsTerminal: "--pieces pregunta qué piezas usa el repo; córrelo en una terminal.",
+    computerAlone: "usa --computer solo; no toca ningún repo.",
+    computerNeedsTerminal: "--computer pregunta qué instalar en este Mac; córrelo en una terminal.",
     prNeedsOrigin: "--pr necesita un remoto origin, y este repo no tiene. Usa --here.",
     stopped: "No pude seguir",
   },
@@ -258,6 +304,9 @@ de --pr quedan siempre en español.`,
     recommended: "recomendado",
     pick: "Elegir qué hacer",
     leave: "Salir sin cambiar nada",
+    nothing: "Nada de esto",
+    yes: "Sí",
+    no: "No",
     whichSteps: "¿Qué pasos hago?",
     whichPieces: "¿Qué piezas usa este repo?",
     whichSkills: "¿Qué skills instalo?",
@@ -422,6 +471,15 @@ de --pr quedan siempre en español.`,
       answers: (port) => `el panel responde en el puerto ${port}`,
       silent: (port, command) => `el panel está instalado y no responde en el puerto ${port}; revísalo con '${command}'`,
       portTaken: (port, command) => `el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con '${command}'`,
+      missing: "el panel de temas no está instalado en este Mac: corre npx agent-kitchen apply --computer en una terminal",
+    },
+    linter: {
+      summary: "reglas del linter contra atajos sin explicar",
+      installed: "instaladas",
+      ask: "¿Sumo al linter las reglas contra atajos sin explicar (TODO sin issue, reglas apagadas o tests saltados sin motivo)? Pueden dar errores en código que ya tienes.",
+      configured: "reglas activadas en la configuración del linter; córrelo para ver si marca algo que ya tenías",
+      byHand: (lines) => `no toqué la configuración del linter, porque no pude cambiarla con seguridad. Súmale: ${lines}`,
+      missing: "el linter no tiene las reglas contra atajos sin explicar: corre npx agent-kitchen apply en una terminal",
     },
     topics: {
       summary: "temas: docs/topics/, su chequeo en la CI y antes del push",
@@ -441,7 +499,6 @@ de --pr quedan siempre en español.`,
       noSkill: "falta la skill topics: corre npx agent-kitchen apply en una terminal y marca el paso de skills nuevas",
       checkNoHook: "ningún hook de push corre topics check",
       checkNoCi: "ningún workflow corre topics check",
-      checkLinter: (command) => `para que el linter vea los atajos sin explicar, corre '${command}' y súmalo a su configuración`,
     },
     agentsMd: {
       summary: "regla de versiones instaladas en AGENTS.md",

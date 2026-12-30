@@ -76,7 +76,7 @@ export async function askPath(count: number): Promise<Path> {
   const all = { value: "all" as const, label: ui.menu.all(count), hint: ui.menu.recommended };
   const answer = await select<Path>({
     message: ui.menu.whatNow,
-    options: [...(count === 0 ? [] : [all]), { value: "pick", label: ui.menu.pick }, { value: "leave", label: ui.menu.leave }],
+    options: [...(count === 0 ? [] : [all]), { value: "pick", label: ui.menu.pick }, { value: "leave", label: count === 0 ? ui.menu.nothing : ui.menu.leave }],
   });
   return isCancel(answer) ? "leave" : answer;
 }
@@ -134,6 +134,18 @@ export async function askReplace(own: string[]): Promise<boolean | null> {
     active: ui.menu.replaceYes,
     inactive: ui.menu.replaceNo,
   });
+  return isCancel(answer) ? null : answer;
+}
+
+/**
+ * Asks a yes or no.
+ * @param message - The question.
+ * @param initial - The answer of a plain Enter.
+ * @returns The answer, or null if the person cancelled.
+ * @example await askYesNo("¿Instalo el panel?", true) // true
+ */
+export async function askYesNo(message: string, initial: boolean): Promise<boolean | null> {
+  const answer = await confirm({ message, initialValue: initial, active: ui.menu.yes, inactive: ui.menu.no });
   return isCancel(answer) ? null : answer;
 }
 

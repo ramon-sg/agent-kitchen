@@ -37,6 +37,10 @@ const SAMPLES = [
   { kind: "skills-link" },
   { kind: "topics-setup", version: "0.8.0" },
   { kind: "topics-register", version: "0.9.0" },
+  { kind: "linter-rules", version: "0.1.0" },
+  { kind: "board-install", version: "0.1.0" },
+  { kind: "board-update", from: "0.1.0", to: "0.2.0" },
+  { kind: "board-app", version: "0.1.0" },
   { kind: "agents-md", rule: true, claudeImport: true },
   { kind: "install-deps", manager: "npm" },
 ];
