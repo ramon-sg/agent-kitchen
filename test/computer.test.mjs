@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askComputer, computerState, keepAnswers } from "../dist/computer.js";
+import { personalRunner } from "../dist/tools.js";
 import { installedRepo, NPM } from "./helpers.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "cli.js");
@@ -206,10 +207,18 @@ test("in a terminal, cancelling at the last question keeps nothing: no answer, n
   assert.deepEqual(boardCalls(repo), []);
 });
 
-test("in a terminal, npx runs where apply was called, as mise has no version of it in the home folder", terminal, async () => {
+test("in a terminal, npx runs from the home folder, where the repo has no say in what is installed", terminal, async () => {
   const repo = installedRepo();
 
   await inTerminal(repo, ["apply", "--computer"], [["Instalo el panel", "\\r"], ["Publico el panel", "n"], ["como app", "n"]]);
 
-  assert.deepEqual(repo.log().filter((call) => call.args.includes("topics-board@0.1.0")).map((call) => call.cwd), [repo.main]);
+  assert.deepEqual(repo.log().filter((call) => call.args.includes("topics-board@0.1.0")).map((call) => call.cwd), [repo.home]);
+});
+
+test("an npx that does not work in the home folder gives way to the one of the Node that runs, or to Bun", () => {
+  const node = { file: "/n/24/bin/node", bun: false };
+
+  assert.deepEqual(personalRunner(node, "/bin", () => true), { runner: "node", file: "npx", path: "/bin" });
+  assert.deepEqual(personalRunner(node, "/bin", () => false), { runner: "node", file: "/n/24/bin/npx", path: "/n/24/bin:/bin" });
+  assert.deepEqual(personalRunner({ file: "/b/bun", bun: true }, "/bin", () => false), { runner: "bun", file: "/b/bun", path: "/bin" });
 });

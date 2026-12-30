@@ -35,7 +35,7 @@ const setups = (repo) => repo.calls().map((args) => args.join(" ")).filter((call
 const apply = (repo, args = ["--yes", ...ONLY], env = {}) => repo.cli(["apply", ...args], { env: { FAKE_NPM: npm(), ...env } });
 const doctor = (repo, env = {}) => repo.cli(["doctor"], { env: { FAKE_NPM: npm(), ...env } });
 // doctor's lines about the topics.
-const topicsLines = (out) => out.split("\n").filter((line) => /^. topics/.test(line));
+const topicsLines = (out) => out.split("\n").filter((line) => /^. topics(?!-board)/.test(line));
 
 test("apply runs topics setup with the repo's runner and version, and notes what it wrote and kept", () => {
   const repo = topicsRepo();

@@ -15,6 +15,8 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { effectiveRunner, readRunnerConfig, RunnerFileError, setTool, toolCommand, toolCommandText, writeRunnerConfig, type Runner, type RunnerConfig } from "@ramon-sg/runner";
 import { KitError } from "./output.js";
 
@@ -514,15 +516,44 @@ function personalPath(): string {
   return (process.env.PATH ?? "").split(":").filter((folder) => !BUN_NODE.test(folder)).join(":");
 }
 
-/** What runs a tool of the person's computer: npx, or Bun if there is no npx. */
-function personalRunner(): Runner {
-  return spawnSync("npx", ["--version"], { stdio: "ignore", env: { ...process.env, PATH: personalPath() } }).status === 0 ? "node" : "bun";
+/** How to run a tool of the person's computer: the runner, its program and the PATH it needs. */
+export interface PersonalRunner {
+  runner: Runner;
+  file: string;
+  path: string;
 }
 
 /**
- * Runs a tool that is of the person's computer and not of a repo, with no `runner.json` in
- * between. It runs in the current folder, where this program could run: with a version manager
- * such as mise, npx may have no version in the home folder.
+ * What runs a tool of the person's computer from the home folder: the npx of PATH; if it does
+ * not work there (with a version manager such as mise it may have no version outside a repo),
+ * the one next to the Node that runs this; and under Bun without npx, that Bun.
+ * @param own - The program that runs this, and whether it is Bun.
+ * @param own.file - Its path.
+ * @param own.bun - Whether it is Bun.
+ * @param path - The PATH.
+ * @param works - Whether an npx runs from the home folder with a PATH.
+ * @returns The runner.
+ * @example personalRunner({ file: "/n/bin/node", bun: false }, "/bin", () => false).file // "/n/bin/npx"
+ */
+export function personalRunner(own: { file: string; bun: boolean }, path: string, works: (file: string, path: string) => boolean): PersonalRunner {
+  if (works("npx", path)) return { runner: "node", file: "npx", path };
+  if (own.bun) return { runner: "bun", file: own.file, path };
+  // npx starts with "env node", so its Node goes first.
+  return { runner: "node", file: join(dirname(own.file), "npx"), path: `${dirname(own.file)}:${path}` };
+}
+
+/** The home folder, where no repo can change what npx runs or from where it downloads. */
+const home = (): string => process.env.HOME || homedir();
+
+/** The runner of this process: see personalRunner. */
+function thisRunner(): PersonalRunner {
+  const works = (file: string, path: string): boolean => spawnSync(file, ["--version"], { cwd: home(), stdio: "ignore", env: { ...process.env, PATH: path } }).status === 0;
+  return personalRunner({ file: process.execPath, bun: process.versions.bun !== undefined }, personalPath(), works);
+}
+
+/**
+ * Runs a tool that is of the person's computer and not of a repo: from the home folder, so the
+ * repo's `node_modules`, `.npmrc` and `runner.json` have no say in what gets installed.
  * @param spec - The package and its exact version.
  * @param args - Its arguments.
  * @param shown - Whether it takes the terminal (its output, and its questions).
@@ -531,15 +562,16 @@ function personalRunner(): Runner {
  */
 export async function runPersonal(spec: string, args: string[], shown = false): Promise<ToolRun & { warnings: string[] }> {
   const { pkg, version } = splitSpec(spec);
-  const command = toolCommand(personalRunner(), pkg, version, args);
-  const result = await run(command.file, command.args, { inherit: shown || verbose, env: { PATH: personalPath() } });
+  const { runner, file, path } = thisRunner();
+  const command = toolCommand(runner, pkg, version, args);
+  const result = await run(file, command.args, { cwd: home(), inherit: shown || verbose, env: { PATH: path } });
   // npm writes its own notices there too.
   const warnings = result.err.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !/^npm (?:warn|notice)\b/i.test(line));
   return { ok: result.status === 0, output: `${result.out}${result.err}`, warnings };
 }
 
 /**
- * The command `runPersonal` runs, for the person.
+ * The command `runPersonal` runs, for the person to run by hand.
  * @param spec - The package and its exact version.
  * @param args - Its arguments.
  * @returns The command.
@@ -547,7 +579,7 @@ export async function runPersonal(spec: string, args: string[], shown = false): 
  */
 export function personalText(spec: string, args: string[]): string {
   const { pkg, version } = splitSpec(spec);
-  return toolCommandText(personalRunner(), pkg, version, args);
+  return toolCommandText(thisRunner().runner, pkg, version, args);
 }
 
 /**
