@@ -159,7 +159,7 @@ En un repo en modo runner con `package.json`, `apply` junta los comandos que esc
 | `board:stop` | Detiene el de segundo plano, y ya no arranca solo |
 | `board:status` | Dice cómo va el de segundo plano |
 
-El programa es uno por Mac, así que en segundo plano sirve a todos tus repos, y `board:stop` lo detiene para todos. Sin `package.json`, los mismos comandos son `npx topics-board serve`, `service install`, `service remove` y `service status`. Un comando tuyo con uno de esos nombres no se mueve ni se pisa.
+El programa es uno por Mac, así que en segundo plano sirve a todos tus repos, y `board:stop` lo detiene para todos. Si lo abres en un segundo repo mientras ya está abierto, te da la dirección de ese repo. Cómo funciona está en el [README de `topics-board`](https://github.com/ramon-sg/topics-board/blob/main/README.es.md#cómo-funciona). Sin `package.json`, los mismos comandos son `npx topics-board serve`, `service install`, `service remove` y `service status`. Un comando tuyo con uno de esos nombres no se mueve ni se pisa.
 
 Si el repo tiene `agent-cloud-kit` y todavía no está preparado para la nube, `apply` en tu rama también ofrece correr `agent-cloud-kit prepare` al terminar. Al final dice lo que solo puedes hacer tú, como `gh auth login`.
 

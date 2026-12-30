@@ -159,7 +159,7 @@ In a repo in runner mode with `package.json`, `apply` puts the scripts the tools
 | `board:stop` | Stops the one in the background, which no longer starts by itself |
 | `board:status` | Says how the one in the background goes |
 
-The program is one per Mac, so in the background it serves all your repos, and `board:stop` stops it for all. Without `package.json`, the same commands are `npx topics-board serve`, `service install`, `service remove` and `service status`. A script of yours with one of those names is neither moved nor overwritten.
+The program is one per Mac, so in the background it serves all your repos, and `board:stop` stops it for all. If you open it in a second repo while it is already open, it gives you that repo's address. How it works is in the [`topics-board` README](https://github.com/ramon-sg/topics-board#how-it-works). Without `package.json`, the same commands are `npx topics-board serve`, `service install`, `service remove` and `service status`. A script of yours with one of those names is neither moved nor overwritten.
 
 If the repo has `agent-cloud-kit` and is not prepared for the cloud yet, `apply` on your branch also offers to run `agent-cloud-kit prepare` at the end. It closes with what only you can do, such as `gh auth login`.
 
