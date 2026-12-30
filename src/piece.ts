@@ -54,12 +54,14 @@ export interface SkillPick {
 /**
  * One step a piece offers: what it does (as data; texts/ turns it into words for each place
  * it shows), what it downloads, and how it runs. `fresh` marks a step of a piece the repo has
- * not decided on yet.
+ * not decided on yet. `asks` is the question of a step that is never part of "everything
+ * suggested": the person answers it on its own.
  */
 export interface Step {
   piece: string;
   text: StepText;
   fresh?: boolean;
+  asks?: string;
   checked: boolean;
   downloads: string[];
   skills?: SkillPick;

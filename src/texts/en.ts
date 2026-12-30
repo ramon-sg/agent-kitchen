@@ -159,6 +159,26 @@ export const en: Catalog = {
         done: `Installed-versions rule added to AGENTS.md${also}`,
       };
     },
+    "linter-rules": ({ version }) => ({
+      menu: `Add the rules against unexplained shortcuts to the linter (@ramon-sg/eslint-plugin ${version}); they may report existing code`,
+      doing: "Adding the rules against unexplained shortcuts to the linter…",
+      done: `Rules against unexplained shortcuts added to the linter (@ramon-sg/eslint-plugin ${version})`,
+    }),
+    "board-install": ({ version }) => ({
+      menu: `Install the topics panel ${version} on this Mac`,
+      doing: `Installing the topics panel ${version} on this Mac…`,
+      done: `Topics panel ${version} installed; it starts with your session. To see how it goes: npx topics-board service status`,
+    }),
+    "board-update": ({ from, to }) => ({
+      menu: `Update the topics panel ${from ?? "?"} → ${to}`,
+      doing: `Updating the topics panel to ${to}…`,
+      done: `Topics panel updated to ${to}`,
+    }),
+    "board-app": ({ version }) => ({
+      menu: `Install the panel's app ${version} in ~/Applications`,
+      doing: `Building the panel's app ${version} (it downloads about 120 MB)…`,
+      done: `The panel's app ${version} is in ~/Applications: Topics Board`,
+    }),
     "install-deps": ({ manager }) => ({
       menu: `Install the dependencies with ${manager}`,
       doing: `Installing the dependencies with ${manager}…`,
@@ -181,6 +201,22 @@ export const en: Catalog = {
   summary: (failed) => (failed.length === 0 ? "Done." : `Finished, but these failed: ${failed.join("; ")}.`),
   next: (failedInstall) => `Left to do: ${failedInstall === null ? "" : `run '${failedInstall} install', `}review the diff and commit.`,
   cloudNext: "Next step for the cloud:",
+  cloudAsk: "Prepare this repo for Claude's cloud at the end? It asks its own questions and opens Claude.",
+  cloudStarting: "Now, the cloud:",
+  repoUpToDate: "The repo is up to date.",
+  computer: {
+    askPanel: "Install the topics panel on this Mac? It is one for all your repos: it stays open and starts with your session.",
+    askUpdate: (from, to, app) => `Update the topics panel${app ? " and its app" : ""} on this Mac? You have ${from}, there is ${to}.${app ? " Quit the app before going on." : ""}`,
+    askLink: "Publish the panel on your Tailscale network, to open it from the iPhone? Only you can get in. If your network uses HTTPS, this Mac's name ends up in public logs.",
+    askApp: "Install the panel as an app too, with its icon? It downloads about 120 MB and takes about 250 MB.",
+    remembered: "What you said no to is not asked again on this Mac. To be asked everything again: npx agent-kitchen apply --ask-again",
+    heading: "On this Mac:",
+    linkHeading: "The panel's link for the iPhone",
+    leftToYou: "Left to you:",
+    noGh: "gh is missing, and the panel and the skills use it for GitHub: install it from https://cli.github.com and run 'gh auth login'",
+    noGhSession: "gh has no session: run 'gh auth login'",
+    noTailscale: "to open the panel from the iPhone, install Tailscale on both with the same account, with its 'tailscale' command on this Mac, and run 'npx agent-kitchen apply'",
+  },
   undecided: (names) => `New piece with no decision: ${list(names)}. Run agent-kitchen apply in a terminal to choose.`,
   ownSkillsKept: (names) => `Leaving out the skills the repo already has as its own: ${list(names)}. To replace them, run agent-kitchen apply in a terminal.`,
   saved: (file, commits) => `Saved which pieces the repo uses in ${file}${commits ? "" : "; commit it"}.`,
@@ -216,6 +252,7 @@ export const en: Catalog = {
     usage: (pieces) => `Usage:
   agent-kitchen apply [--yes | --dry-run] [--pr | --here] [--verbose] [--skip <piece>,...] [--runner bun|node]
   agent-kitchen apply --pieces [--pr | --here]
+  agent-kitchen apply --ask-again [--pr | --here]
   agent-kitchen doctor
 
 agent-kitchen checks each piece of the repo's agent tooling (${pieces.join(", ")}),
@@ -231,6 +268,12 @@ package.json, it runs the install. In a terminal, without either, it asks; with 
 without a terminal, it uses --here. apply --pieces picks which pieces the repo uses and saves
 it in .agents/kitchen.json (in a terminal, without --yes or --dry-run). Run it in the repo's
 main checkout, from your terminal. Without a subcommand it does the same as apply, for now.
+
+On a Mac and in a terminal, apply also offers the topics panel, its link for the iPhone and its
+app. A no is remembered for every repo. --yes never installs any of it.
+
+--ask-again asks again for everything you left out with a no, of the repo and of this Mac.
+What is already installed stays as it is.
 
 doctor runs each piece's checks at the repo's version, without changing anything.
 
@@ -248,6 +291,8 @@ and the PR of --pr are always in Spanish.`,
     prAndHere: "use --pr or --here, not both.",
     piecesAlone: "use --pieces alone, without --yes or --dry-run.",
     piecesNeedsTerminal: "--pieces asks which pieces the repo uses; run it in a terminal.",
+    askAgainAlone: "use --ask-again without --yes, --dry-run or --pieces.",
+    askAgainNeedsTerminal: "--ask-again asks everything again; run it in a terminal.",
     prNeedsOrigin: "--pr needs an origin remote, and this repo has none. Use --here.",
     stopped: "Could not go on",
   },
@@ -258,6 +303,9 @@ and the PR of --pr are always in Spanish.`,
     recommended: "recommended",
     pick: "Pick what to do",
     leave: "Leave without changing anything",
+    nothing: "None of this",
+    yes: "Yes",
+    no: "No",
     whichSteps: "Which steps should I run?",
     whichPieces: "Which pieces does this repo use?",
     whichSkills: "Which skills should I install?",
@@ -422,6 +470,15 @@ and the PR of --pr are always in Spanish.`,
       answers: (port) => `the panel answers on port ${port}`,
       silent: (port, command) => `the panel is installed and does not answer on port ${port}; look with '${command}'`,
       portTaken: (port, command) => `the panel is installed, but another program uses port ${port}; look with '${command}'`,
+      missing: "the topics panel is not installed on this Mac: run npx agent-kitchen apply in a terminal",
+    },
+    linter: {
+      summary: "lint rules against unexplained shortcuts",
+      installed: "installed",
+      ask: "Add to the linter the rules against unexplained shortcuts (a TODO with no issue, rules turned off or tests skipped with no reason)? They may report code you already have.",
+      configured: "rules turned on in the linter's config; run it to see if it reports something you already had",
+      byHand: (lines) => `the linter's config was left as it is, because it could not be changed safely. Add to it: ${lines}`,
+      missing: "the linter lacks the rules against unexplained shortcuts: run npx agent-kitchen apply in a terminal",
     },
     topics: {
       summary: "topics: docs/topics/, their check in CI and before a push",
@@ -441,7 +498,6 @@ and the PR of --pr are always in Spanish.`,
       noSkill: "the topics skill is missing: run npx agent-kitchen apply in a terminal and tick the step for new skills",
       checkNoHook: "no push hook runs topics check",
       checkNoCi: "no workflow runs topics check",
-      checkLinter: (command) => `for the linter to see unexplained shortcuts, run '${command}' and add it to its config`,
     },
     agentsMd: {
       summary: "installed-versions rule in AGENTS.md",

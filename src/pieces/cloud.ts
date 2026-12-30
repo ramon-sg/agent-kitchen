@@ -9,6 +9,9 @@
  * the first that reads runner.json. Outside the cloud its hook does nothing, so a repo nobody
  * opens in the cloud loses nothing.
  */
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { RUNNER_FILE } from "@ramon-sg/runner";
 import type { Check, Context, PieceStatus, Step } from "../piece.js";
 import { readJson, writeJson } from "../repo.js";
@@ -119,4 +122,19 @@ export async function cloudChecks(root: string): Promise<Check[]> {
   if (version === null) return [{ name: NAME, status: "fail", detail: legacy ? ui.pieces.cloud.checkUnpinned(CONFIG, latest ?? "1.0.0") : ui.pieces.cloud.checkUnpinnedInRunner(RUNNER_FILE) }];
   if (latest !== null && compareSemver(latest, version) > 0) return [{ name: NAME, status: "info", detail: ui.pieces.common.behindRun(version, latest) }];
   return [{ name: NAME, status: "ok", detail: version }];
+}
+
+/** The guide `agent-cloud-kit prepare` leaves in the repo. */
+const GUIDE = "docs/agent-cloud.md";
+
+/**
+ * Whether the repo is already prepared for the cloud: it has the guide, in the checkout or in
+ * its base branch on origin as of the last fetch.
+ * @param root - The repo.
+ * @param base - The base branch.
+ * @returns True if so.
+ * @example cloudPrepared(root, "main") // false
+ */
+export function cloudPrepared(root: string, base: string): boolean {
+  return existsSync(join(root, GUIDE)) || spawnSync("git", ["cat-file", "-e", `origin/${base}:${GUIDE}`], { cwd: root, stdio: "ignore" }).status === 0;
 }

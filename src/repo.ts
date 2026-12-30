@@ -311,21 +311,23 @@ export function editPackage(root: string, edit: (pkg: Record<string, unknown>) =
   const before = JSON.stringify(pkg);
   edit(pkg);
   if (JSON.stringify(pkg) === before) return false;
-  writePackage(root, pkg);
+  writeLike(root, "package.json", pkg);
   return true;
 }
 
 /**
- * Writes package.json with the indentation, line endings and final newline its text has now.
+ * Writes a JSON file of the repo with the indentation, line endings and final newline its text has now.
  * @param root - The repo.
- * @param pkg - The new content.
+ * @param path - The file, relative to the repo. It must exist.
+ * @param value - The new content.
+ * @example writeLike(root, "package.json", pkg)
  */
-function writePackage(root: string, pkg: Record<string, unknown>): void {
-  const text = readFileSync(join(root, "package.json"), "utf8");
+export function writeLike(root: string, path: string, value: Record<string, unknown>): void {
+  const text = readFileSync(join(root, path), "utf8");
   const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? "  ";
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const json = JSON.stringify(pkg, null, indent).replace(/\n/g, eol);
-  writeFileSync(join(root, "package.json"), /\r?\n$/.test(text) || text === "" ? `${json}${eol}` : json);
+  const json = JSON.stringify(value, null, indent).replace(/\n/g, eol);
+  writeFileSync(join(root, path), /\r?\n$/.test(text) || text === "" ? `${json}${eol}` : json);
 }
 
 /**
@@ -380,5 +382,5 @@ export function setDependency(root: string, name: string, version: string): void
     entries.splice(at === -1 ? entries.length : at, 0, [name, version]);
     pkg.devDependencies = Object.fromEntries(entries);
   }
-  writePackage(root, pkg);
+  writeLike(root, "package.json", pkg);
 }

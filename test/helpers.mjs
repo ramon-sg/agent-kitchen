@@ -110,6 +110,7 @@ export function makeRepo({ tags = { "ramon-sg/claude-repo-guard": ["0.1.0", "0.2
     ...process.env,
     // Never the person's home: doctor looks there for the topics panel.
     HOME: home,
+    XDG_CONFIG_HOME: "",
     PATH: `${bin}:${process.env.PATH}`,
     FAKE_LOG: log,
     AGENT_KITCHEN_REGISTRY: `http://127.0.0.1:${PORT}/${id}`,

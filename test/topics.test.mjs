@@ -35,7 +35,7 @@ const setups = (repo) => repo.calls().map((args) => args.join(" ")).filter((call
 const apply = (repo, args = ["--yes", ...ONLY], env = {}) => repo.cli(["apply", ...args], { env: { FAKE_NPM: npm(), ...env } });
 const doctor = (repo, env = {}) => repo.cli(["doctor"], { env: { FAKE_NPM: npm(), ...env } });
 // doctor's lines about the topics.
-const topicsLines = (out) => out.split("\n").filter((line) => /^. topics/.test(line));
+const topicsLines = (out) => out.split("\n").filter((line) => /^. topics(?!-board)/.test(line));
 
 test("apply runs topics setup with the repo's runner and version, and notes what it wrote and kept", () => {
   const repo = topicsRepo();
@@ -252,28 +252,6 @@ test("doctor only notes topics whose issue-flow cannot check them", () => {
 
   assert.match(r.out, /· topics: piden issue-flow 0\.8\.0 o superior/);
   assert.deepEqual(setups(repo), []);
-});
-
-test("doctor notes how to add the lint rules to a repo with Oxlint or ESLint, and touches no config", () => {
-  const cases = [
-    [{ devDependencies: { oxlint: "1.0.0" } }, "package-lock.json", /· topics: linter: .*'npm install -D @ramon-sg\/eslint-plugin'/],
-    [{ devDependencies: { eslint: "9.0.0" }, packageManager: "pnpm@10.0.0" }, null, /'pnpm add -D @ramon-sg\/eslint-plugin'/],
-    [{ dependencies: { eslint: "9.0.0" } }, "bun.lock", /'bun add -d @ramon-sg\/eslint-plugin'/],
-    [{ devDependencies: { eslint: "9.0.0", "@ramon-sg/eslint-plugin": "1.0.0" } }, null, null],
-    [{ devDependencies: { typescript: "5.0.0" } }, null, null],
-  ];
-  for (const [pkg, lockfile, expected] of cases) {
-    const repo = topicsRepo({ topics: true });
-    repo.write("package.json", pkg);
-    repo.write(".oxlintrc.json", "{}\n");
-    if (lockfile !== null) repo.write(lockfile, "lock\n");
-
-    const r = doctor(repo);
-
-    if (expected === null) assert.doesNotMatch(r.out, /topics: linter/);
-    else assert.match(r.out, expected);
-    assert.equal(readFileSync(join(repo.main, ".oxlintrc.json"), "utf8"), "{}\n");
-  }
 });
 
 test("doctor counts as the hook only its pre-push, and as CI only a workflow, never a comment", () => {
@@ -513,7 +491,7 @@ test("when the register cannot be asked, a repo already set up is up to date", (
   assert.match(r.out, /topics\s+al día +·/);
 });
 
-test("--pr never registers its clone, neither setting topics up nor with them set up", () => {
+test("--pr registers the checkout and never its clone, both setting topics up and with them set up", () => {
   const fresh = makeRepo({ origin: true });
   fresh.write(".agents/runner.json", { runner: "bun", tools: { [FLOW]: "0.9.0", "@ramon-sg/github-rest": "0.7.0" } });
   fresh.write(".agents/flow.json", {});
@@ -526,11 +504,30 @@ test("--pr never registers its clone, neither setting topics up nor with them se
     const r = apply(repo, ["--yes", "--pr", ...ONLY], NINE);
 
     assert.equal(r.status, 0, `${r.out}\n${r.err}`);
-    assert.deepEqual(registers(repo), []);
-    assert.equal(board(repo), null);
-    assert.doesNotMatch(r.out, /registr/i);
+    assert.equal(registers(repo).length, 1);
+    assert.deepEqual(board(repo), { "o/r": repo.main });
+    assert.match(r.out, /repo registrado en este computador: /);
   }
   assert.doesNotMatch(ready.git("ls-remote", "--heads", "origin"), /chore\//);
+});
+
+test("--pr registers nothing when it only shows the steps, topics are out or a step fails", () => {
+  for (const [args, env] of [[["--pr", ...ONLY], {}], [["--yes", "--pr", ...ONLY.slice(0, -1), `${ONLY.at(-1)},topics`], {}], [["--yes", "--pr", ...ONLY], { CI: "true" }]]) {
+    const repo = readyRepo({ origin: true });
+
+    const r = apply(repo, args, { ...NINE, ...env });
+
+    assert.equal(board(repo), null, `${args.join(" ")}\n${r.out}\n${r.err}`);
+  }
+});
+
+test("a checkout that --pr cannot register is noted with the command, and the run is fine", () => {
+  const repo = readyRepo({ origin: true });
+
+  const r = apply(repo, ["--yes", "--pr", ...ONLY], { ...NINE, FAKE_REGISTER_ERROR: "no origin" });
+
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /no se registró el repo en este computador: no origin; para reintentar, corre '.*topics register'/);
 });
 
 test("in CI and in Claude's cloud nothing is registered nor noted", () => {

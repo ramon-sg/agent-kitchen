@@ -61,6 +61,15 @@ test("doctor says nothing without the panel installed, nor on another system", a
   assert.deepEqual(lines(doctor(panel({ port }), { platform: "linux" }).out), []);
 });
 
+test("in a repo with topics, doctor says how to install the panel, unless the person said no", () => {
+  const repo = panel({ installed: false });
+  repo.write("docs/topics/README.md", "# Topics\n");
+  assert.deepEqual(lines(doctor(repo).out), ["· topics-board: el panel de temas no está instalado en este Mac: corre npx agent-kitchen apply en una terminal"]);
+
+  writeFileSync(join(repo.home, ".config", "agent-kitchen", "computer.json"), '{"declined":["panel"]}');
+  assert.deepEqual(lines(doctor(repo).out), []);
+});
+
 test("doctor passes a panel that answers", async () => {
   const port = await serve();
 
@@ -74,7 +83,7 @@ test("doctor warns, without failing, when the panel does not answer", async () =
 
     const r = doctor(repo);
 
-    assert.deepEqual(lines(r.out), [`· topics-board: el panel está instalado y no responde en el puerto ${port}; revísalo con 'topics-board service status'`]);
+    assert.deepEqual(lines(r.out), [`· topics-board: el panel está instalado y no responde en el puerto ${port}; revísalo con 'npx topics-board service status'`]);
     assert.equal(r.status, doctor(panel({ port, installed: false })).status);
   }
 });
@@ -83,14 +92,14 @@ test("doctor says that another program uses the port, and follows no redirect", 
   for (const [body, status] of [["hello", 200], ['{"ok":true,"name":"other"}', 200], ["null", 200], ["", 302], ["", 404]]) {
     const port = await serve(body, status);
 
-    assert.deepEqual(lines(doctor(panel({ port })).out), [`· topics-board: el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con 'topics-board service status'`], `${status} ${body}`);
+    assert.deepEqual(lines(doctor(panel({ port })).out), [`· topics-board: el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con 'npx topics-board service status'`], `${status} ${body}`);
   }
 });
 
 test("doctor speaks English when asked", async () => {
   const port = await closedPort();
 
-  assert.deepEqual(lines(doctor(panel({ port }), { args: ["--lang", "en"] }).out), [`· topics-board: the panel is installed and does not answer on port ${port}; look with 'topics-board service status'`]);
+  assert.deepEqual(lines(doctor(panel({ port }), { args: ["--lang", "en"] }).out), [`· topics-board: the panel is installed and does not answer on port ${port}; look with 'npx topics-board service status'`]);
 });
 
 test("doctor uses port 4790 when board.json has no usable port", () => {

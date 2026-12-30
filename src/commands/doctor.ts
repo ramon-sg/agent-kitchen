@@ -21,7 +21,8 @@ import { issueFlowChecks, NAME as FLOW } from "../pieces/issue-flow.js";
 import { runnerChecks } from "../pieces/runner.js";
 import { NAME as SKILLS, skillsChecks } from "../pieces/skills.js";
 import { skillsManagerChecks } from "../pieces/skills-manager.js";
-import { NAME as TOPICS, topicsChecks } from "../pieces/topics.js";
+import { linterChecks, NAME as LINTER } from "../pieces/linter.js";
+import { hasTopics, NAME as TOPICS, topicsChecks } from "../pieces/topics.js";
 import { topicsBoardChecks } from "../pieces/topics-board.js";
 import { mainCheckout } from "../repo.js";
 import { repoMode } from "../tools.js";
@@ -46,7 +47,7 @@ export async function doctor(cwd: string, out: Output): Promise<number> {
   /** The checks of a piece, or a note if the repo left it out. */
   const unless = (name: string, run: () => Promise<Check[]>): Promise<Check[]> =>
     saved?.pieces[name] === false ? Promise.resolve([{ name, status: "info", detail: ui.status.offByRepo }]) : run();
-  const checks = [...runnerChecks(root), ...(await Promise.all([skillsManagerChecks(root), unless(FLOW, () => issueFlowChecks(root)), unless(SKILLS, () => skillsChecks(root)), unless(CLOUD, () => cloudChecks(root)), unless(GUARD, () => guardChecks(root)), saved?.pieces[TOPICS] === false ? Promise.resolve([]) : topicsChecks(root), topicsBoardChecks(), unless(AGENTS_MD, () => agentsMdChecks(root))])).flat()];
+  const checks = [...runnerChecks(root), ...(await Promise.all([skillsManagerChecks(root), unless(FLOW, () => issueFlowChecks(root)), unless(SKILLS, () => skillsChecks(root)), unless(CLOUD, () => cloudChecks(root)), unless(GUARD, () => guardChecks(root)), saved?.pieces[TOPICS] === false ? Promise.resolve([]) : topicsChecks(root), topicsBoardChecks(saved?.pieces[TOPICS] !== false && hasTopics(root)), unless(AGENTS_MD, () => agentsMdChecks(root)), Promise.resolve(saved?.pieces[LINTER] === false ? [] : linterChecks(root))])).flat()];
   const color = colorOn(out, "stdout");
   for (const check of checks) {
     const [mark, code] = MARKS[check.status];
