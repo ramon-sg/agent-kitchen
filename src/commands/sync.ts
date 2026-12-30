@@ -42,7 +42,7 @@ import { behindUpstream, baseBranch, changedPaths, cloneFromOrigin, originUrl, p
 import { askNoBun, askPath, askPieces, askPlace, askReplace, askSkills, askSteps, askYesNo, type Place } from "../menu.js";
 import { KitError, type Output, UsageError, warn } from "../output.js";
 import { FLOW_PACKAGE, type PieceStatus, SKILLS_MANAGER as SKILLS_MANAGER_PACKAGE, SKILLS_MANIFEST, type Step } from "../piece.js";
-import { askComputer, type ComputerPlan, hasComputer, keepAnswers, leftToPerson } from "../computer.js";
+import { askComputer, type ComputerPlan, hasComputer, hasQuestions, keepAnswers, leftToPerson, repoOnBoard } from "../computer.js";
 import { cloudPrepared, cloudStatus, NAME as CLOUD } from "../pieces/cloud.js";
 import { guardStatus, NAME as GUARD } from "../pieces/guard.js";
 import { issueFlowStatus, NAME as FLOW } from "../pieces/issue-flow.js";
@@ -60,6 +60,7 @@ import { chooseRunner, RUNNER_FILE, type Runner, writeRunnerConfig } from "@ramo
 import { type Progress, progressFor } from "../progress.js";
 import { runStep } from "../run-step.js";
 import { runComputer } from "./computer.js";
+import { scriptsStep } from "../scripts.js";
 import { phrases, stepLabel, ui } from "../texts/index.js";
 
 /** Options of the command. */
@@ -401,7 +402,7 @@ async function syncIn(root: string, options: SyncOptions, out: Output): Promise<
     out.stdout(`${ui.nothingChanged}\n`);
     return 1;
   }
-  const beyond: Beyond = { plan: null, cloud: false, left: false };
+  const beyond: Beyond = { plan: null, cloud: false, left: false, wasOnBoard: repoOnBoard(root) !== null };
   if (place === "here") {
     if (!options.dryRun) warnHere(root, out);
     const code = await applyIn({ kind: "here", root }, options, beyond, out);
@@ -431,6 +432,8 @@ interface Beyond {
   cloud: boolean;
   /** Whether the run ended with nothing to do by the person's choice, or only showed the steps. */
   left: boolean;
+  /** Whether the panel already knew the checkout when the run started. */
+  wasOnBoard: boolean;
 }
 
 /**
@@ -480,7 +483,7 @@ async function askBeyond(work: Workplace, options: SyncOptions, beyond: Beyond, 
  */
 async function finishBeyond(root: string, options: SyncOptions, beyond: Beyond, code: number, out: Output): Promise<number> {
   if (beyond.left || beyond.plan === null && !beyond.cloud) return code;
-  const failed = beyond.plan === null ? [] : await runComputer(beyond.plan, progressFor(out, options.verbose), out);
+  const failed = beyond.plan === null ? [] : await runComputer(beyond.plan, { root, wasOnBoard: beyond.wasOnBoard }, progressFor(out, options.verbose), out);
   if (failed.length > 0) warn(out, ui.summary(failed));
   const left = leftToPerson();
   if (left.length > 0) out.stdout(`\n${ui.computer.leftToYou}\n${left.map((line) => `  · ${line}\n`).join("")}`);
@@ -605,7 +608,9 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
   // The end of a move cut short runs last, after the steps that pin what it waits for.
   const all = statuses.flatMap((status) => status.steps);
   for (const step of all) if (declined.includes(step.piece)) step.checked = false;
-  const steps = [...all.filter((step) => step.text.kind !== "runner-finish"), ...all.filter((step) => step.text.kind === "runner-finish")];
+  // The scripts go after everything that writes or takes them out.
+  const scripts = scriptsStep(root, statuses, !skip.includes(TOPICS));
+  const steps = [...all.filter((step) => step.text.kind !== "runner-finish"), ...all.filter((step) => step.text.kind === "runner-finish"), ...(scripts === null ? [] : [scripts])];
   const progress = progressFor(out, options.verbose);
   // The next step for the cloud, said at the end of a run in the checkout; read then, since a step may install it.
   const cloud = (): Pick<Block, "next"> => (work.kind === "here" && !options.dryRun && !beyond.cloud ? cloudNext(root, skip) : {});
@@ -631,6 +636,7 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
     if (saves) wrote = saveDecisions(root, saved, statuses, [], pr, out) || wrote;
     return endWithoutSteps(beyond.plan?.steps.length || beyond.plan?.link ? ui.repoUpToDate : ui.upToDate);
   }
+  if (asks && hasComputer() && !topicsOff(options, options.askAgain ? null : saved) && hasQuestions(options.askAgain)) out.stdout(`${ui.computer.later}\n\n`);
   let chosen = await chooseSteps(root, steps, options, out);
   // Leaving when nothing was suggested only says no to the optional steps.
   const leaves = chosen === null || (chosen === "leave" && steps.some((step) => step.checked));

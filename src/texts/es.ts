@@ -165,9 +165,9 @@ export const es: Catalog = {
       done: `Reglas contra atajos sin explicar sumadas al linter (@ramon-sg/eslint-plugin ${version})`,
     }),
     "board-install": ({ version }) => ({
-      menu: `Instalar el panel de temas ${version} en este Mac`,
-      doing: `Instalando el panel de temas ${version} en este Mac…`,
-      done: `Panel de temas ${version} instalado; arranca con tu sesión. Para ver cómo va: npx topics-board service status`,
+      menu: `Dejar el panel de temas ${version} en segundo plano en este Mac`,
+      doing: `Dejando el panel de temas ${version} en segundo plano…`,
+      done: `Panel de temas ${version} en segundo plano; arranca con tu sesión. Para detenerlo: npx topics-board service remove`,
     }),
     "board-update": ({ from, to }) => ({
       menu: `Actualizar el panel de temas ${from ?? "?"} → ${to}`,
@@ -178,6 +178,11 @@ export const es: Catalog = {
       menu: `Instalar la app del panel ${version} en ~/Applications`,
       doing: `Armando la app del panel ${version} (descarga unos 120 MB)…`,
       done: `App del panel ${version} instalada en ~/Applications: Topics Board`,
+    }),
+    "scripts-group": () => ({
+      menu: 'Juntar en package.json los comandos de estas herramientas bajo "// --- Agent Kitchen ---", con los del panel si el repo tiene temas (board:start, board:start:background, board:stop, board:status)',
+      doing: "Juntando los comandos de las herramientas en package.json…",
+      done: 'Comandos de las herramientas juntos en package.json, bajo "// --- Agent Kitchen ---"',
     }),
     "install-deps": ({ manager }) => ({
       menu: `Instalar las dependencias con ${manager}`,
@@ -204,8 +209,10 @@ export const es: Catalog = {
   cloudAsk: "¿Preparo este repo para la nube de Claude al terminar? Te hará sus propias preguntas y abrirá Claude.",
   cloudStarting: "Ahora, la nube:",
   repoUpToDate: "El repo está al día.",
+  scriptsTaken: (names) => `el repo ya usa ${list(names)} para otra cosa: se queda como está. El panel también se abre con 'npx topics-board serve'`,
   computer: {
-    askPanel: "¿Instalo el panel de temas en este Mac? Es uno para todos tus repos: queda abierto y arranca con tu sesión.",
+    later: "Después te pregunto por lo que falta en este Mac: el panel en segundo plano, su link y su app.",
+    askPanel: "¿Dejo el panel de temas en segundo plano en este Mac? Queda siempre abierto y arranca con tu sesión. Si no, lo abres cuando quieras con el comando board:start.",
     askUpdate: (from, to, app) => `¿Actualizo el panel de temas${app ? " y su app" : ""} de este Mac? Tienes ${from}, hay ${to}.${app ? " Cierra la app antes de seguir." : ""}`,
     askLink: "¿Publico el panel en tu red de Tailscale, para abrirlo desde el iPhone? Solo entras tú. Si tu red usa HTTPS, el nombre de este Mac queda en registros públicos.",
     askApp: "¿Instalo también el panel como app, con su ícono? Descarga unos 120 MB y ocupa unos 250 MB.",
@@ -470,7 +477,7 @@ de --pr quedan siempre en español.`,
       answers: (port) => `el panel responde en el puerto ${port}`,
       silent: (port, command) => `el panel está instalado y no responde en el puerto ${port}; revísalo con '${command}'`,
       portTaken: (port, command) => `el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con '${command}'`,
-      missing: "el panel de temas no está instalado en este Mac: corre npx agent-kitchen apply en una terminal",
+      missing: "el panel de temas no está en segundo plano en este Mac: ábrelo con npx topics-board serve, o déjalo siempre abierto con npx topics-board service install",
     },
     linter: {
       summary: "reglas del linter contra atajos sin explicar",

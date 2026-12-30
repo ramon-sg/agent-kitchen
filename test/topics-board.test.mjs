@@ -64,7 +64,7 @@ test("doctor says nothing without the panel installed, nor on another system", a
 test("in a repo with topics, doctor says how to install the panel, unless the person said no", () => {
   const repo = panel({ installed: false });
   repo.write("docs/topics/README.md", "# Topics\n");
-  assert.deepEqual(lines(doctor(repo).out), ["· topics-board: el panel de temas no está instalado en este Mac: corre npx agent-kitchen apply en una terminal"]);
+  assert.deepEqual(lines(doctor(repo).out), ["· topics-board: el panel de temas no está en segundo plano en este Mac: ábrelo con npx topics-board serve, o déjalo siempre abierto con npx topics-board service install"]);
 
   writeFileSync(join(repo.home, ".config", "agent-kitchen", "computer.json"), '{"declined":["panel"]}');
   assert.deepEqual(lines(doctor(repo).out), []);
