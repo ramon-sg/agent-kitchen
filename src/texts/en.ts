@@ -165,7 +165,7 @@ export const en: Catalog = {
       done: `Rules against unexplained shortcuts added to the linter (@ramon-sg/eslint-plugin ${version})`,
     }),
     "scripts-group": () => ({
-      menu: 'Put the scripts of these tools together in package.json under "// --- Agent Kitchen ---", with the panel\'s if the repo has topics (board, board:on, board:off, board:link)',
+      menu: 'Put the scripts of these tools together in package.json under "// --- Agent Kitchen ---", with the panel\'s if the repo has topics (board, board:on, board:off, board:link, board:app)',
       doing: "Putting the tools' scripts together in package.json…",
       done: 'The tools\' scripts are together in package.json, under "// --- Agent Kitchen ---"',
     }),
@@ -191,6 +191,8 @@ export const en: Catalog = {
   summary: (failed) => (failed.length === 0 ? "Done." : `Finished, but these failed: ${failed.join("; ")}.`),
   next: (failedInstall) => `Left to do: ${failedInstall === null ? "" : `run '${failedInstall} install', `}review the diff and commit.`,
   cloudNext: "Next step for the cloud:",
+  appAsk: "Install the topics panel's app, with its icon, on your Mac? It downloads about 120 MB. Nothing is left running.",
+  appStarting: "The panel's app:",
   cloudAsk: "Prepare this repo for Claude's cloud at the end? It asks its own questions and opens Claude.",
   cloudStarting: "Now, the cloud:",
   scriptsTaken: (names) => `the repo already uses ${list(names)} for something else: left as it is. The panel also opens with 'npx topics-board serve'`,
@@ -451,6 +453,7 @@ and the PR of --pr are always in Spanish.`,
     topicsBoard: {
       answers: (port) => `the panel is open on port ${port}`,
       use: (command) => `Topics panel: open it with '${command}' (Ctrl-C ends it).`,
+      app: (command) => `Mac app: install it with '${command}'; from then on it opens by itself with the panel.`,
       isOpen: (command) => `One is open on this Mac now. If it is in the background, turn it off with '${command}'.`,
     },
     linter: {

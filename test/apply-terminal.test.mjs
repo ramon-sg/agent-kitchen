@@ -1,5 +1,5 @@
 // Tests of apply in a real terminal (with `expect`, where there is one), and that it never
-// installs, updates nor starts the topics panel of the computer: it only says how to use it.
+// updates nor starts the topics panel: it says how to use it, and installs its app if asked.
 // npx is the fake one and HOME is temporary: nothing of the real computer is touched.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { installedRepo, NPM } from "./helpers.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "cli.js");
-const BOARD_NPM = JSON.stringify({ ...NPM, "topics-board": "0.3.0" });
+const BOARD_NPM = JSON.stringify({ ...NPM, "topics-board": "0.4.0" });
 const MAC = { NODE_OPTIONS: "--import=data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})", FAKE_NPM: BOARD_NPM };
 const boardCalls = (repo) => repo.log().map((call) => call.args.join(" ")).filter((args) => args.includes("topics-board"));
 
@@ -62,12 +62,36 @@ test("in a terminal, apply never touches the panel: it says how to open it and, 
   context.after(() => server.close());
   const repo = withPanel(server.address().port);
 
-  const r = await inTerminal(repo, ["apply", "--here"], [["para la nube", "n"]]);
+  const r = await inTerminal(repo, ["apply", "--here"], [["app del panel", "n"], ["para la nube", "n"]]);
 
   assert.equal(r.status, 0, r.out);
   assert.deepEqual(boardCalls(repo), []);
+  assert.match(r.out, /App para Mac: instálala con 'npx topics-board app install'/);
   assert.doesNotMatch(r.out, /Dejo el panel|Actualizo el panel|Publico el panel|como app/);
   assert.match(r.out, /gh auth login/);
+});
+
+test("in a terminal, apply installs the panel's app only with a yes, and remembers the no until --ask-again", terminal, async (context) => {
+  const closed = createServer();
+  await new Promise((done) => closed.listen(0, "127.0.0.1", done));
+  const { port } = closed.address();
+  await new Promise((done) => closed.close(done));
+  const repo = withPanel(port);
+  const kept = () => JSON.parse(readFileSync(join(repo.home, ".config/agent-kitchen/computer.json"), "utf8"));
+
+  const no = await inTerminal(repo, ["apply", "--here"], [["app del panel", "n"], ["para la nube", "n"]]);
+  assert.equal(no.status, 0, no.out);
+  assert.equal(kept().app, false);
+
+  const quiet = await inTerminal(repo, ["apply", "--here"], [["para la nube", "n"]]);
+  assert.equal(quiet.status, 0, quiet.out);
+  assert.doesNotMatch(quiet.out, /Instalo la app del panel/);
+
+  const yes = await inTerminal(repo, ["apply", "--here", "--ask-again"], [["app del panel", "y"], ["para la nube", "n"]]);
+  assert.equal(yes.status, 0, yes.out);
+  assert.equal(kept().app, true);
+  assert.equal(boardCalls(repo).length, 1);
+  assert.match(boardCalls(repo)[0], /topics-board@latest app install$/);
 });
 
 test("apply ends by saying how to use the panel, only in a repo with topics", async (context) => {

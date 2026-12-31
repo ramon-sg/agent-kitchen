@@ -165,7 +165,7 @@ export const es: Catalog = {
       done: `Reglas contra atajos sin explicar sumadas al linter (@ramon-sg/eslint-plugin ${version})`,
     }),
     "scripts-group": () => ({
-      menu: 'Juntar en package.json los comandos de estas herramientas bajo "// --- Agent Kitchen ---", con los del panel si el repo tiene temas (board, board:on, board:off, board:link)',
+      menu: 'Juntar en package.json los comandos de estas herramientas bajo "// --- Agent Kitchen ---", con los del panel si el repo tiene temas (board, board:on, board:off, board:link, board:app)',
       doing: "Juntando los comandos de las herramientas en package.json…",
       done: 'Comandos de las herramientas juntos en package.json, bajo "// --- Agent Kitchen ---"',
     }),
@@ -191,6 +191,8 @@ export const es: Catalog = {
   summary: (failed) => (failed.length === 0 ? "Listo." : `Terminó, pero fallaron: ${failed.join("; ")}.`),
   next: (failedInstall) => `Falta: ${failedInstall === null ? "" : `corre '${failedInstall} install', `}revisa el diff y haz commit.`,
   cloudNext: "Siguiente paso para la nube:",
+  appAsk: "¿Instalo la app del panel de temas, con su ícono, en tu Mac? Descarga unos 120 MB. No queda nada corriendo.",
+  appStarting: "La app del panel:",
   cloudAsk: "¿Preparo este repo para la nube de Claude al terminar? Te hará sus propias preguntas y abrirá Claude.",
   cloudStarting: "Ahora, la nube:",
   scriptsTaken: (names) => `el repo ya usa ${list(names)} para otra cosa: se queda como está. El panel también se abre con 'npx topics-board serve'`,
@@ -451,6 +453,7 @@ de --pr quedan siempre en español.`,
     topicsBoard: {
       answers: (port) => `el panel está abierto en el puerto ${port}`,
       use: (command) => `Panel de temas: ábrelo con '${command}' (se cierra con Ctrl-C).`,
+      app: (command) => `App para Mac: instálala con '${command}'; después se abre sola con el panel.`,
       isOpen: (command) => `Ahora hay uno abierto en este Mac. Si está en segundo plano, apágalo con '${command}'.`,
     },
     linter: {

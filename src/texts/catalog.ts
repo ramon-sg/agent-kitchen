@@ -73,6 +73,9 @@ export interface Catalog {
   /** The label of the step after apply when agent-cloud-kit is installed. */
   cloudNext: string;
   /** Whether to prepare the cloud at the end of this run. */
+  /** Offers the Mac app of the topics panel. */
+  appAsk: string;
+  appStarting: string;
   cloudAsk: string;
   /** Before agent-cloud-kit takes the terminal. */
   cloudStarting: string;
@@ -351,6 +354,8 @@ export interface Catalog {
       answers: (port: number) => string;
       /** At the end of apply: how to open the panel. */
       use: (command: string) => string;
+      /** There, on a Mac without the app: how to install it. */
+      app: (command: string) => string;
       /** There, if one is open. */
       isOpen: (command: string) => string;
     };

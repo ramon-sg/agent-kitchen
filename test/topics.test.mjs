@@ -587,7 +587,7 @@ test("a repo with topics gets the panel's scripts under the separator, once, and
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /Comandos de las herramientas juntos/);
   const { scripts } = repo.read("package.json");
-  assert.deepEqual(Object.keys(scripts), ["dev", "test", "// --- Agent Kitchen ---", "claude:auto", "board", "board:on", "board:off", "board:link"]);
+  assert.deepEqual(Object.keys(scripts), ["dev", "test", "// --- Agent Kitchen ---", "claude:auto", "board", "board:on", "board:off", "board:link", "board:app"]);
   assert.match(scripts.board, /topics-board@latest serve$/);
 
   assert.doesNotMatch(apply(repo).out, /Comandos de las herramientas/);

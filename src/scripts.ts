@@ -28,8 +28,8 @@ const TOOL_SCRIPTS: Record<string, RegExp> = {
 
 /**
  * The scripts of the topics panel: `board` keeps the terminal until Ctrl-C, `board:on` and
- * `board:off` are of the one in the background, and `board:link` gives its address for the
- * phone. They ask for the latest version, since the panel is one for the whole Mac: a version
+ * `board:off` are of the one in the background, `board:link` gives its address for the
+ * phone, and `board:app` installs its Mac app. They ask for the latest version, since the panel is one for the whole Mac: a version
  * fixed in a repo could take it back to an older one.
  * @param runner - The repo's runner.
  * @returns Script name to command.
@@ -37,7 +37,7 @@ const TOOL_SCRIPTS: Record<string, RegExp> = {
  */
 export function boardScripts(runner: "bun" | "node"): Record<string, string> {
   const run = (...args: string[]): string => toolCommandText(runner, "topics-board", "latest", args);
-  return { board: run("serve"), "board:on": run("on"), "board:off": run("off"), "board:link": run("link") };
+  return { board: run("serve"), "board:on": run("on"), "board:off": run("off"), "board:link": run("link"), "board:app": run("app", "install") };
 }
 
 /** The panel's scripts of agent-kitchen 0.18, with the end of what it wrote: they give way to the ones above. */
