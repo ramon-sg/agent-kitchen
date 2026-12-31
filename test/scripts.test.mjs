@@ -10,11 +10,11 @@ const names = ({ scripts }) => Object.keys(scripts);
 test("the tools' scripts go together at the end, under the separator, and the repo's stay in order", () => {
   const r = arrangeScripts({ dev: "vite", "claude:auto": AUTO, test: "vitest", "issue:start": FLOW, port: "x" }, boardScripts("bun"));
 
-  assert.deepEqual(names(r), ["dev", "test", "port", SEPARATOR, "issue:start", "claude:auto", "board:start", "board:start:background", "board:stop", "board:status"]);
-  assert.equal(r.scripts["board:start"], "bun x --bun topics-board@latest serve");
+  assert.deepEqual(names(r), ["dev", "test", "port", SEPARATOR, "issue:start", "claude:auto", "board", "board:on", "board:off", "board:link"]);
+  assert.equal(r.scripts.board, "bun x --bun topics-board@latest serve");
   assert.equal(r.scripts[SEPARATOR], "");
   assert.equal(r.scripts["issue:start"], FLOW);
-  assert.equal(r.scripts["board:stop"], "bun x --bun topics-board@latest service remove");
+  assert.equal(r.scripts["board:off"], "bun x --bun topics-board@latest off");
 });
 
 test("arranging twice changes nothing, and the separator stays where the repo has it", () => {
@@ -26,11 +26,19 @@ test("arranging twice changes nothing, and the separator stays where the repo ha
 });
 
 test("a script of the repo with one of those names is neither moved nor overwritten", () => {
-  const own = { "issue:start": "node own.js", "claude:free": "claude", "board:start": "trello" };
+  const own = { "issue:start": "node own.js", "claude:free": "claude", board: "trello" };
   const r = arrangeScripts(own, boardScripts("node"));
 
-  assert.deepEqual(names(r), [...Object.keys(own), SEPARATOR, "board:start:background", "board:stop", "board:status"]);
-  assert.equal(r.scripts["board:start"], "trello");
-  assert.deepEqual(r.taken, ["board:start"]);
+  assert.deepEqual(names(r), [...Object.keys(own), SEPARATOR, "board:on", "board:off", "board:link"]);
+  assert.equal(r.scripts.board, "trello");
+  assert.deepEqual(r.taken, ["board"]);
   assert.deepEqual(arrangeScripts(own, {}).scripts, own);
+});
+
+test("the panel's scripts of 0.18 give way to the new ones, and one the repo changed stays", () => {
+  const old = { dev: "vite", [SEPARATOR]: "", "board:start": "bun x --bun topics-board@latest serve", "board:start:background": "bun x --bun topics-board@latest service install", "board:stop": "bun x --bun topics-board@latest service remove", "board:status": "bun x --bun topics-board@latest service status", other: "x" };
+
+  assert.deepEqual(names(arrangeScripts(old, boardScripts("bun"))), ["dev", SEPARATOR, "board", "board:on", "board:off", "board:link", "other"]);
+  assert.deepEqual(names(arrangeScripts({ "board:stop": "node stop.js" }, boardScripts("bun"))).slice(0, 2), ["board:stop", SEPARATOR]);
+  assert.deepEqual(arrangeScripts(old, {}).scripts, old);
 });

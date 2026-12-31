@@ -164,23 +164,8 @@ export const en: Catalog = {
       doing: "Adding the rules against unexplained shortcuts to the linter…",
       done: `Rules against unexplained shortcuts added to the linter (@ramon-sg/eslint-plugin ${version})`,
     }),
-    "board-install": ({ version }) => ({
-      menu: `Keep the topics panel ${version} in the background on this Mac`,
-      doing: `Putting the topics panel ${version} in the background…`,
-      done: `Topics panel ${version} in the background; it starts with your session. To stop it: npx topics-board service remove`,
-    }),
-    "board-update": ({ from, to }) => ({
-      menu: `Update the topics panel ${from ?? "?"} → ${to}`,
-      doing: `Updating the topics panel to ${to}…`,
-      done: `Topics panel updated to ${to}`,
-    }),
-    "board-app": ({ version }) => ({
-      menu: `Install the panel's app ${version} in ~/Applications`,
-      doing: `Building the panel's app ${version} (it downloads about 120 MB)…`,
-      done: `The panel's app ${version} is in ~/Applications: Topics Board`,
-    }),
     "scripts-group": () => ({
-      menu: 'Put the scripts of these tools together in package.json under "// --- Agent Kitchen ---", with the panel\'s if the repo has topics (board:start, board:start:background, board:stop, board:status)',
+      menu: 'Put the scripts of these tools together in package.json under "// --- Agent Kitchen ---", with the panel\'s if the repo has topics (board, board:on, board:off, board:link)',
       doing: "Putting the tools' scripts together in package.json…",
       done: 'The tools\' scripts are together in package.json, under "// --- Agent Kitchen ---"',
     }),
@@ -208,21 +193,11 @@ export const en: Catalog = {
   cloudNext: "Next step for the cloud:",
   cloudAsk: "Prepare this repo for Claude's cloud at the end? It asks its own questions and opens Claude.",
   cloudStarting: "Now, the cloud:",
-  repoUpToDate: "The repo is up to date.",
   scriptsTaken: (names) => `the repo already uses ${list(names)} for something else: left as it is. The panel also opens with 'npx topics-board serve'`,
-  computer: {
-    later: "Then I ask about what this Mac lacks: the panel in the background, its link and its app.",
-    askPanel: "Keep the topics panel in the background on this Mac? It is always open and starts with your session. If not, open it when you want with the board:start script.",
-    askUpdate: (from, to, app) => `Update the topics panel${app ? " and its app" : ""} on this Mac? You have ${from}, there is ${to}.${app ? " Quit the app before going on." : ""}`,
-    askLink: "Publish the panel on your Tailscale network, to open it from the iPhone? Only you can get in. If your network uses HTTPS, this Mac's name ends up in public logs.",
-    askApp: "Install the panel as an app too, with its icon? It downloads about 120 MB and takes about 250 MB.",
-    remembered: "What you said no to is not asked again on this Mac. To be asked everything again: npx agent-kitchen apply --ask-again",
-    heading: "On this Mac:",
-    linkHeading: "The panel's link for the iPhone",
-    leftToYou: "Left to you:",
+  leftToYou: {
+    heading: "Left to you:",
     noGh: "gh is missing, and the panel and the skills use it for GitHub: install it from https://cli.github.com and run 'gh auth login'",
     noGhSession: "gh has no session: run 'gh auth login'",
-    noTailscale: "to open the panel from the iPhone, install Tailscale on both with the same account, with its 'tailscale' command on this Mac, and run 'npx agent-kitchen apply'",
   },
   undecided: (names) => `New piece with no decision: ${list(names)}. Run agent-kitchen apply in a terminal to choose.`,
   ownSkillsKept: (names) => `Leaving out the skills the repo already has as its own: ${list(names)}. To replace them, run agent-kitchen apply in a terminal.`,
@@ -279,7 +254,7 @@ main checkout, from your terminal. Without a subcommand it does the same as appl
 On a Mac and in a terminal, apply also offers the topics panel, its link for the iPhone and its
 app. A no is remembered for every repo. --yes never installs any of it.
 
---ask-again asks again for everything you left out with a no, of the repo and of this Mac.
+--ask-again asks again for everything you left out with a no.
 What is already installed stays as it is.
 
 doctor runs each piece's checks at the repo's version, without changing anything.
@@ -474,10 +449,9 @@ and the PR of --pr are always in Spanish.`,
       checkUnlinked: (path) => `skills missing in ${path}, where Claude looks for them: run agent-kitchen apply`,
     },
     topicsBoard: {
-      answers: (port) => `the panel answers on port ${port}`,
-      silent: (port, command) => `the panel is installed and does not answer on port ${port}; look with '${command}'`,
-      portTaken: (port, command) => `the panel is installed, but another program uses port ${port}; look with '${command}'`,
-      missing: "the topics panel is not in the background on this Mac: open it with npx topics-board serve, or keep it always open with npx topics-board service install",
+      answers: (port) => `the panel is open on port ${port}`,
+      use: (command) => `Topics panel: open it with '${command}' (Ctrl-C ends it).`,
+      isOpen: (command) => `One is open on this Mac now. If it is in the background, turn it off with '${command}'.`,
     },
     linter: {
       summary: "lint rules against unexplained shortcuts",

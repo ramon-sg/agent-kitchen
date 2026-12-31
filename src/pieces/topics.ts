@@ -63,8 +63,9 @@ export function hasTopics(root: string): boolean {
  * Whether a version of the flow has `topics setup`.
  * @param version - The version, or null.
  * @returns True for a release from 0.8.0 on.
+ * @example canSetUp("0.8.0") // true
  */
-function canSetUp(version: string | null): version is string {
+export function canSetUp(version: string | null): version is string {
   return version !== null && isRelease(version) && compareVersions(version, SETUP_SINCE) >= 0;
 }
 

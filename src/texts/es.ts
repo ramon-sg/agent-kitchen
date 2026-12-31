@@ -164,23 +164,8 @@ export const es: Catalog = {
       doing: "Sumando al linter las reglas contra atajos sin explicar…",
       done: `Reglas contra atajos sin explicar sumadas al linter (@ramon-sg/eslint-plugin ${version})`,
     }),
-    "board-install": ({ version }) => ({
-      menu: `Dejar el panel de temas ${version} en segundo plano en este Mac`,
-      doing: `Dejando el panel de temas ${version} en segundo plano…`,
-      done: `Panel de temas ${version} en segundo plano; arranca con tu sesión. Para detenerlo: npx topics-board service remove`,
-    }),
-    "board-update": ({ from, to }) => ({
-      menu: `Actualizar el panel de temas ${from ?? "?"} → ${to}`,
-      doing: `Actualizando el panel de temas a ${to}…`,
-      done: `Panel de temas actualizado a ${to}`,
-    }),
-    "board-app": ({ version }) => ({
-      menu: `Instalar la app del panel ${version} en ~/Applications`,
-      doing: `Armando la app del panel ${version} (descarga unos 120 MB)…`,
-      done: `App del panel ${version} instalada en ~/Applications: Topics Board`,
-    }),
     "scripts-group": () => ({
-      menu: 'Juntar en package.json los comandos de estas herramientas bajo "// --- Agent Kitchen ---", con los del panel si el repo tiene temas (board:start, board:start:background, board:stop, board:status)',
+      menu: 'Juntar en package.json los comandos de estas herramientas bajo "// --- Agent Kitchen ---", con los del panel si el repo tiene temas (board, board:on, board:off, board:link)',
       doing: "Juntando los comandos de las herramientas en package.json…",
       done: 'Comandos de las herramientas juntos en package.json, bajo "// --- Agent Kitchen ---"',
     }),
@@ -208,21 +193,11 @@ export const es: Catalog = {
   cloudNext: "Siguiente paso para la nube:",
   cloudAsk: "¿Preparo este repo para la nube de Claude al terminar? Te hará sus propias preguntas y abrirá Claude.",
   cloudStarting: "Ahora, la nube:",
-  repoUpToDate: "El repo está al día.",
   scriptsTaken: (names) => `el repo ya usa ${list(names)} para otra cosa: se queda como está. El panel también se abre con 'npx topics-board serve'`,
-  computer: {
-    later: "Después te pregunto por lo que falta en este Mac: el panel en segundo plano, su link y su app.",
-    askPanel: "¿Dejo el panel de temas en segundo plano en este Mac? Queda siempre abierto y arranca con tu sesión. Si no, lo abres cuando quieras con el comando board:start.",
-    askUpdate: (from, to, app) => `¿Actualizo el panel de temas${app ? " y su app" : ""} de este Mac? Tienes ${from}, hay ${to}.${app ? " Cierra la app antes de seguir." : ""}`,
-    askLink: "¿Publico el panel en tu red de Tailscale, para abrirlo desde el iPhone? Solo entras tú. Si tu red usa HTTPS, el nombre de este Mac queda en registros públicos.",
-    askApp: "¿Instalo también el panel como app, con su ícono? Descarga unos 120 MB y ocupa unos 250 MB.",
-    remembered: "Lo que dijiste que no, no lo pregunto más en este Mac. Para que te pregunte todo de nuevo: npx agent-kitchen apply --ask-again",
-    heading: "En este Mac:",
-    linkHeading: "Link del panel para el iPhone",
-    leftToYou: "Te queda a ti:",
+  leftToYou: {
+    heading: "Te queda a ti:",
     noGh: "falta gh, que el panel y las skills usan para GitHub: instálalo desde https://cli.github.com y corre 'gh auth login'",
     noGhSession: "gh no tiene sesión: corre 'gh auth login'",
-    noTailscale: "para abrir el panel desde el iPhone, instala Tailscale en los dos con la misma cuenta, con su comando 'tailscale' en este Mac, y corre 'npx agent-kitchen apply'",
   },
   undecided: (names) => `Pieza nueva sin decisión: ${list(names)}. Corre agent-kitchen apply en una terminal para elegir.`,
   ownSkillsKept: (names) => `Se dejan fuera las skills que el repo ya tiene como propias: ${list(names)}. Para reemplazarlas, corre agent-kitchen apply en una terminal.`,
@@ -279,7 +254,7 @@ repo, desde tu terminal. Sin subcomando hace lo mismo que apply, por ahora.
 En un Mac y en una terminal, apply también ofrece el panel de temas, su link para el iPhone y su
 app. Un no se recuerda para todos los repos. --yes nunca instala nada de eso.
 
---ask-again vuelve a preguntar todo lo que dejaste fuera con un no, del repo y de este Mac.
+--ask-again vuelve a preguntar todo lo que dejaste fuera con un no.
 Lo ya instalado queda igual.
 
 doctor corre las revisiones de cada pieza en la versión del repo, sin cambiar nada.
@@ -474,10 +449,9 @@ de --pr quedan siempre en español.`,
       checkUnlinked: (path) => `faltan skills en ${path}, donde Claude las busca: corre agent-kitchen apply`,
     },
     topicsBoard: {
-      answers: (port) => `el panel responde en el puerto ${port}`,
-      silent: (port, command) => `el panel está instalado y no responde en el puerto ${port}; revísalo con '${command}'`,
-      portTaken: (port, command) => `el panel está instalado, pero otro programa usa el puerto ${port}; revísalo con '${command}'`,
-      missing: "el panel de temas no está en segundo plano en este Mac: ábrelo con npx topics-board serve, o déjalo siempre abierto con npx topics-board service install",
+      answers: (port) => `el panel está abierto en el puerto ${port}`,
+      use: (command) => `Panel de temas: ábrelo con '${command}' (se cierra con Ctrl-C).`,
+      isOpen: (command) => `Ahora hay uno abierto en este Mac. Si está en segundo plano, apágalo con '${command}'.`,
     },
     linter: {
       summary: "reglas del linter contra atajos sin explicar",
