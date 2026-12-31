@@ -1,63 +1,72 @@
 /**
- * @file doctor's check of the topics panel of this computer (`topics-board`), which is not of
- * the repo: on macOS, with its LaunchAgent in HOME, whether it answers on its port. Without it,
- * a repo with topics gets a note with how to install it, unless the person said no.
+ * @file The topics panel of this computer (`topics-board`), which is not of the repo.
+ * agent-kitchen never installs, updates nor starts it: `apply` leaves its scripts in
+ * package.json (see scripts.ts) and says how to use them, and that one is open if so.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import type { Check } from "../piece.js";
-import { BOARD_AGENT, computerState, hasComputer } from "../computer.js";
+import { isObject, packageManager, readJson } from "../repo.js";
+import { repoMode } from "../tools.js";
 import { ui } from "../texts/index.js";
+import { flowVersion } from "./issue-flow.js";
+import { canSetUp, hasTopics } from "./topics.js";
 
 /** The check's name, and the panel's in its answer. */
 export const NAME = "topics-board";
 
 const DEFAULT_PORT = 4790;
 const TIMEOUT_MS = 2000;
-const STATUS_COMMAND = "npx topics-board service status";
 
 /** The `port` of the board's config, or the default if the file does not give a usable one. */
-function boardPort(home: string): number {
+function boardPort(): number {
+  const xdg = process.env.XDG_CONFIG_HOME;
+  const folder = xdg !== undefined && isAbsolute(xdg) ? xdg : join(process.env.HOME || homedir(), ".config");
   try {
-    const { port } = JSON.parse(readFileSync(join(home, ".config", "agent-kitchen", "board.json"), "utf8"));
+    const { port } = JSON.parse(readFileSync(join(folder, "agent-kitchen", "board.json"), "utf8"));
     return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_PORT;
   } catch {
     return DEFAULT_PORT;
   }
 }
 
-/** What is on the port: the panel, something else, or nothing that answers (the panel down). */
-async function probe(port: number): Promise<"panel" | "other" | "silent"> {
-  let response: Response;
-  let text: string;
+/** The port the panel is open in, or null if it is not. */
+async function openPort(): Promise<number | null> {
+  const port = boardPort();
   try {
-    response = await fetch(`http://127.0.0.1:${port}/api/health`, { redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
-    text = await response.text();
+    const response = await fetch(`http://127.0.0.1:${port}/api/health`, { redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const body: unknown = await response.json();
+    return response.ok && isObject(body) && body.name === NAME && body.ok === true ? port : null;
   } catch {
-    return "silent";
-  }
-  try {
-    const body = JSON.parse(text);
-    if (body?.name !== NAME) return "other";
-    return response.ok && body.ok === true ? "panel" : "silent";
-  } catch {
-    return "other";
+    return null;
   }
 }
 
 /**
- * Whether the installed panel answers; a failure is only noted.
+ * That the panel is open, for a repo with topics. A closed one is as usual, so it is not told.
  * @param topics - Whether the repo has topics.
- * @returns The check; none without the panel in a repo without topics.
+ * @returns The check, if it is open.
  * @example (await topicsBoardChecks(true))[0]?.status // "ok"
  */
 export async function topicsBoardChecks(topics: boolean): Promise<Check[]> {
-  const home = process.env.HOME;
-  if (process.platform !== "darwin" || !home) return [];
-  if (!existsSync(join(home, BOARD_AGENT))) return topics && hasComputer() && !computerState().declined.includes("panel") ? [{ name: NAME, status: "info", detail: ui.pieces.topicsBoard.missing }] : [];
-  const port = boardPort(home);
+  const port = topics ? await openPort() : null;
+  return port === null ? [] : [{ name: NAME, status: "ok", detail: ui.pieces.topicsBoard.answers(port) }];
+}
+
+/**
+ * How to use the panel, for the end of `apply`: how to open it and, if one is open, how to
+ * turn it off.
+ * @param root - The repo.
+ * @returns The lines; none in a repo without topics.
+ * @example await boardUse(root) // ["Panel de temas: ábrelo con 'bun run board' …"]
+ */
+export async function boardUse(root: string): Promise<string[]> {
+  const scripts = readJson(root, "package.json")?.scripts;
+  const has = (script: string): boolean => isObject(scripts) && /\btopics-board@/.test(String(scripts[script]));
+  // Without them, only a repo where topics can be set up: the folder alone may be of something else.
+  if (!hasTopics(root) || (!has("board") && !(repoMode(root).kind === "runner" && canSetUp(flowVersion(root))))) return [];
+  const command = (script: string, args: string): string => (has(script) ? `${packageManager(root)} run ${script}` : `npx ${NAME} ${args}`);
   const said = ui.pieces.topicsBoard;
-  const found = await probe(port);
-  if (found === "panel") return [{ name: NAME, status: "ok", detail: said.answers(port) }];
-  return [{ name: NAME, status: "info", detail: (found === "other" ? said.portTaken : said.silent)(port, STATUS_COMMAND) }];
+  return [said.use(command("board", "serve")), ...((await openPort()) === null ? [] : [said.isOpen(command("board:off", "off"))])];
 }

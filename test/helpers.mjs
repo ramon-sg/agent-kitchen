@@ -106,6 +106,9 @@ export function makeRepo({ tags = { "ramon-sg/claude-repo-guard": ["0.1.0", "0.2
   const serve = (env) => writeFileSync(join(tmp, "registry.json"), JSON.stringify({ latest: JSON.parse(env.FAKE_NPM ?? "{}"), deps: JSON.parse(env.FAKE_NPM_DEPS ?? "{}"), versions: JSON.parse(env.FAKE_NPM_VERSIONS ?? "{}") }));
   const home = join(tmp, "home");
   mkdirSync(home);
+  // Never the panel the person may have open: a port where nothing listens.
+  mkdirSync(join(home, ".config", "agent-kitchen"), { recursive: true });
+  writeFileSync(join(home, ".config", "agent-kitchen", "board.json"), '{"port":1025}\n');
   const env = (extra = {}) => ({
     ...process.env,
     // Never the person's home: doctor looks there for the topics panel.

@@ -27,17 +27,26 @@ const TOOL_SCRIPTS: Record<string, RegExp> = {
 };
 
 /**
- * The scripts of the topics panel: `board:start` keeps the terminal until Ctrl-C, and the
- * others are of the panel in the background. They ask for the latest version, since the panel is one for
- * the whole Mac: a version fixed in a repo could take it back to an older one.
+ * The scripts of the topics panel: `board` keeps the terminal until Ctrl-C, `board:on` and
+ * `board:off` are of the one in the background, and `board:link` gives its address for the
+ * phone. They ask for the latest version, since the panel is one for the whole Mac: a version
+ * fixed in a repo could take it back to an older one.
  * @param runner - The repo's runner.
  * @returns Script name to command.
- * @example boardScripts("node")["board:stop"] // "npx --yes topics-board@latest service remove"
+ * @example boardScripts("node")["board:off"] // "npx --yes topics-board@latest off"
  */
 export function boardScripts(runner: "bun" | "node"): Record<string, string> {
   const run = (...args: string[]): string => toolCommandText(runner, "topics-board", "latest", args);
-  return { "board:start": run("serve"), "board:start:background": run("service", "install"), "board:stop": run("service", "remove"), "board:status": run("service", "status") };
+  return { board: run("serve"), "board:on": run("on"), "board:off": run("off"), "board:link": run("link") };
 }
+
+/** The panel's scripts of agent-kitchen 0.18, with the end of what it wrote: they give way to the ones above. */
+const OLD_SCRIPTS: Record<string, string> = {
+  "board:start": "topics-board@latest serve",
+  "board:start:background": "topics-board@latest service install",
+  "board:stop": "topics-board@latest service remove",
+  "board:status": "topics-board@latest service status",
+};
 
 /** What arranging the scripts gives. */
 interface Arranged {
@@ -49,12 +58,14 @@ interface Arranged {
 /**
  * The scripts with the tools' ones together after the separator, which stays where it is, or
  * goes at the end if there is none.
- * @param scripts - The scripts as they are.
+ * @param all - The scripts as they are.
  * @param board - The panel's scripts to have; empty for none.
  * @returns The new scripts.
  * @example arrangeScripts({ dev: "x", "claude:auto": "claude --settings .claude/repo-guard.auto-mode.json" }, {}).scripts // { dev, "// --- Agent Kitchen ---": "", "claude:auto" }
  */
-export function arrangeScripts(scripts: Record<string, unknown>, board: Record<string, string>): Arranged {
+export function arrangeScripts(all: Record<string, unknown>, board: Record<string, string>): Arranged {
+  const isOld = (name: string): boolean => Object.hasOwn(OLD_SCRIPTS, name) && String(all[name]).endsWith(` ${OLD_SCRIPTS[name]}`);
+  const scripts = Object.keys(board).length === 0 ? all : Object.fromEntries(Object.entries(all).filter(([name]) => !isOld(name)));
   const isBoard = (name: string): boolean => /\btopics-board@/.test(String(scripts[name]));
   const taken = Object.keys(board).filter((name) => Object.hasOwn(scripts, name) && !isBoard(name));
   const group: [string, unknown][] = Object.entries(TOOL_SCRIPTS).flatMap(([name, own]) => (Object.hasOwn(scripts, name) && own.test(String(scripts[name])) ? [[name, scripts[name]] as [string, unknown]] : []));

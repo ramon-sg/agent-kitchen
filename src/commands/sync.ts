@@ -27,13 +27,14 @@
  * file is written; `--yes`, `--dry-run` and `--skip` never write it.
  * `--pieces` (terminal only, not with `--yes` or `--dry-run`) first asks which pieces the repo
  * uses, writes all of them to the file, and then goes on as usual.
- * `--ask-again` (terminal only) offers also what was left out by a no, of the repo or of the
- * person's computer: every step goes in one list, the ones left out unticked.
- * In a terminal, with the rest of the questions, it also asks for what goes beyond the repo's
- * files: the topics panel of this computer (computer.ts) and preparing the cloud. A run of
- * `--pr` registers the person's checkout at its end.
+ * `--ask-again` (terminal only) offers also what the repo left out by a no: every step goes
+ * in one list, the ones left out unticked.
+ * In a terminal, with the rest of the questions, it also asks whether to prepare the
+ * cloud. A run of `--pr` registers the person's checkout at its end. The topics panel is never
+ * installed nor started: the run ends by saying how to open it (pieces/topics-board.ts).
  * The run ends in a block with Kuro (banner.ts): how it went and what is left to do.
  */
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Block, show } from "../banner.js";
@@ -42,7 +43,6 @@ import { behindUpstream, baseBranch, changedPaths, cloneFromOrigin, originUrl, p
 import { askNoBun, askPath, askPieces, askPlace, askReplace, askSkills, askSteps, askYesNo, type Place } from "../menu.js";
 import { KitError, type Output, UsageError, warn } from "../output.js";
 import { FLOW_PACKAGE, type PieceStatus, SKILLS_MANAGER as SKILLS_MANAGER_PACKAGE, SKILLS_MANIFEST, type Step } from "../piece.js";
-import { askComputer, type ComputerPlan, hasComputer, hasQuestions, keepAnswers, leftToPerson, repoOnBoard } from "../computer.js";
 import { cloudPrepared, cloudStatus, NAME as CLOUD } from "../pieces/cloud.js";
 import { guardStatus, NAME as GUARD } from "../pieces/guard.js";
 import { issueFlowStatus, NAME as FLOW } from "../pieces/issue-flow.js";
@@ -50,6 +50,7 @@ import { keepOwn, NAME as SKILLS, ownInPick, skillsStatus } from "../pieces/skil
 import { agentsMdStatus, NAME as AGENTS_MD } from "../pieces/agents-md.js";
 import { linterStatus, NAME as LINTER } from "../pieces/linter.js";
 import { NAME as TOPICS, registerAfterPr, topicsStatus } from "../pieces/topics.js";
+import { boardUse } from "../pieces/topics-board.js";
 import { NAME as SKILLS_MANAGER, skillsManagerStatus } from "../pieces/skills-manager.js";
 import { MOVED_PIECES, NAME as RUNNER, runnerStatus } from "../pieces/runner.js";
 import { dependencyEntries, dependencyVersion, mainCheckout, ownDependencies, packageManager, packageText, readJson } from "../repo.js";
@@ -59,7 +60,6 @@ import { commitLine, DECISIONS_LINE, runnerLine } from "../commit-texts.js";
 import { chooseRunner, RUNNER_FILE, type Runner, writeRunnerConfig } from "@ramon-sg/runner";
 import { type Progress, progressFor } from "../progress.js";
 import { runStep } from "../run-step.js";
-import { runComputer } from "./computer.js";
 import { scriptsStep } from "../scripts.js";
 import { phrases, stepLabel, ui } from "../texts/index.js";
 
@@ -76,7 +76,7 @@ export interface SyncOptions {
   here: boolean;
   /** Ask which pieces the repo uses, save the answer, then go on as usual. */
   pieces: boolean;
-  /** Ask again for what the repo and the person said no to. */
+  /** Ask again for what the repo said no to. */
   askAgain: boolean;
   /** Force the runner: a new repo starts with it, a legacy repo moves with it, a repo in runner mode changes to it. */
   runner?: Runner;
@@ -402,11 +402,11 @@ async function syncIn(root: string, options: SyncOptions, out: Output): Promise<
     out.stdout(`${ui.nothingChanged}\n`);
     return 1;
   }
-  const beyond: Beyond = { plan: null, cloud: false, left: false, wasOnBoard: repoOnBoard(root) !== null };
+  const beyond: Beyond = { cloud: false, left: false };
   if (place === "here") {
     if (!options.dryRun) warnHere(root, out);
     const code = await applyIn({ kind: "here", root }, options, beyond, out);
-    return finishBeyond(root, options, beyond, code, out);
+    return finishBeyond(root, place, options, beyond, code, out);
   }
   const base = baseBranch(root);
   out.stdout(`${ui.cloning(base)}\n`);
@@ -418,7 +418,7 @@ async function syncIn(root: string, options: SyncOptions, out: Output): Promise<
       const said = await registerAfterPr(work.root, root);
       if (said !== null) out.stdout(`  · ${said}\n`);
     }
-    return await finishBeyond(root, options, beyond, code, out);
+    return await finishBeyond(root, place, options, beyond, code, out);
   } finally {
     if (!work.keep) removeClone(work.root);
   }
@@ -426,14 +426,10 @@ async function syncIn(root: string, options: SyncOptions, out: Output): Promise<
 
 /** What a run does beyond the repo's files, asked with the rest of the questions. */
 interface Beyond {
-  /** For the person's computer; null if nothing was asked. */
-  plan: ComputerPlan | null;
   /** Whether to prepare the repo for the cloud at the end. */
   cloud: boolean;
   /** Whether the run ended with nothing to do by the person's choice, or only showed the steps. */
   left: boolean;
-  /** Whether the panel already knew the checkout when the run started. */
-  wasOnBoard: boolean;
 }
 
 /**
@@ -447,50 +443,54 @@ function topicsOff(options: SyncOptions, saved: Saved | null): boolean {
 }
 
 /**
- * Asks for what goes beyond the repo's files: the panel of this computer, unless topics are
- * out, and preparing the cloud, for a run in the checkout of a repo that is not prepared yet.
+ * Asks for what goes beyond the repo's files: preparing the cloud, for a run in the checkout
+ * of a repo that is not prepared yet.
  * @param work - Where the run works.
- * @param options - The options.
  * @param beyond - Where the answers go.
  * @param cloud - Whether the repo ends the run with agent-cloud-kit.
- * @param out - Where to write.
  * @returns False if the person cancelled.
  */
-async function askBeyond(work: Workplace, options: SyncOptions, beyond: Beyond, cloud: boolean, out: Output): Promise<boolean> {
-  if (hasComputer() && !topicsOff(options, options.askAgain ? null : readDecisions(work.root))) {
-    const plan = await askComputer({ confirm: askYesNo, again: options.askAgain });
-    if (plan === null) return false;
-    beyond.plan = plan;
-  }
+async function askBeyond(work: Workplace, beyond: Beyond, cloud: boolean): Promise<boolean> {
   if (cloud && work.kind === "here" && !cloudPrepared(work.root, baseBranch(work.root))) {
     const answer = await askYesNo(ui.cloudAsk, false);
     if (answer === null) return false;
     beyond.cloud = answer;
   }
-  if (beyond.plan !== null) keepAnswers(beyond.plan, out);
   return true;
 }
 
 /**
- * Does what was asked beyond the repo's files, after its steps, and says what is left to the
- * person. The cloud goes last, since it takes the terminal, and only if the steps worked.
+ * Says how to use the topics panel and what is left to the person, after the repo's steps, and
+ * does what was asked beyond its files. The cloud goes last, since it takes the terminal, and only if the steps worked.
  * @param root - The checkout.
+ * @param where - Where the run worked.
  * @param options - The options.
  * @param beyond - What was asked.
  * @param code - How the repo's steps ended.
  * @param out - Where to write.
  * @returns The exit code of the whole run.
  */
-async function finishBeyond(root: string, options: SyncOptions, beyond: Beyond, code: number, out: Output): Promise<number> {
-  if (beyond.left || beyond.plan === null && !beyond.cloud) return code;
-  const failed = beyond.plan === null ? [] : await runComputer(beyond.plan, { root, wasOnBoard: beyond.wasOnBoard }, progressFor(out, options.verbose), out);
-  if (failed.length > 0) warn(out, ui.summary(failed));
-  const left = leftToPerson();
-  if (left.length > 0) out.stdout(`\n${ui.computer.leftToYou}\n${left.map((line) => `  · ${line}\n`).join("")}`);
+async function finishBeyond(root: string, where: Place, options: SyncOptions, beyond: Beyond, code: number, out: Output): Promise<number> {
+  if (beyond.left) return code;
+  // In a clone, the scripts are in the checkout only once the PR is merged.
+  const use = where === "here" && !topicsOff(options, readDecisions(root)) ? await boardUse(root) : [];
+  if (use.length > 0) out.stdout(`${use.join("\n")}\n`);
+  const left = out.interactive ? leftToPerson() : [];
+  if (left.length > 0) out.stdout(`\n${ui.leftToYou.heading}\n${left.map((line) => `  · ${line}\n`).join("")}`);
   const prepare = beyond.cloud && code === 0 ? cloudPrepare(root) : null;
-  if (prepare === null) return failed.length === 0 ? code : 1;
+  if (prepare === null) return code;
   out.stdout(`\n${ui.cloudStarting}\n`);
-  return (await runShown(root, prepare)) && failed.length === 0 ? 0 : 1;
+  return (await runShown(root, prepare)) ? 0 : 1;
+}
+
+/**
+ * What only the person can do, with the command or the page.
+ * @returns The lines; none if nothing is missing.
+ */
+function leftToPerson(): string[] {
+  const { error, status } = spawnSync("gh", ["auth", "status"], { stdio: "ignore", timeout: 10_000 });
+  if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return [ui.leftToYou.noGh];
+  return status === 1 ? [ui.leftToYou.noGhSession] : [];
 }
 
 /**
@@ -626,7 +626,7 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
   };
   const hasCloud = !skip.includes(CLOUD) && statuses.some((status) => status.name === CLOUD && status.installed);
   if (steps.length === 0) {
-    if (asks && !(await askBeyond(work, options, beyond, hasCloud, out))) {
+    if (asks && !(await askBeyond(work, beyond, hasCloud))) {
       beyond.left = true;
       dropRunner();
       if (wrote) return endWithoutSteps(ui.noSteps("leave", wrote));
@@ -634,16 +634,15 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
       return 1;
     }
     if (saves) wrote = saveDecisions(root, saved, statuses, [], pr, out) || wrote;
-    return endWithoutSteps(beyond.plan?.steps.length || beyond.plan?.link ? ui.repoUpToDate : ui.upToDate);
+    return endWithoutSteps(ui.upToDate);
   }
-  if (asks && hasComputer() && !topicsOff(options, options.askAgain ? null : saved) && hasQuestions(options.askAgain)) out.stdout(`${ui.computer.later}\n\n`);
   let chosen = await chooseSteps(root, steps, options, out);
   // Leaving when nothing was suggested only says no to the optional steps.
   const leaves = chosen === null || (chosen === "leave" && steps.some((step) => step.checked));
   if (leaves) beyond.left = true;
   else if (asks) {
     const cloudComes = hasCloud || (Array.isArray(chosen) && chosen.some((step) => step.piece === CLOUD));
-    if (!(await askBeyond(work, options, beyond, cloudComes, out))) {
+    if (!(await askBeyond(work, beyond, cloudComes))) {
       beyond.left = true;
       chosen = null;
     }

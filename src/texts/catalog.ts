@@ -76,27 +76,13 @@ export interface Catalog {
   cloudAsk: string;
   /** Before agent-cloud-kit takes the terminal. */
   cloudStarting: string;
-  /** Nothing to do in the repo, but something on the computer. */
-  repoUpToDate: string;
-  /** What `apply` offers for the person's computer. */
   /** The panel's scripts whose name the repo already uses. */
   scriptsTaken: (names: string[]) => string;
-  computer: {
-    /** Said before the steps: the questions of the computer come after them. */
-    later: string;
-    askPanel: string;
-    askUpdate: (from: string, to: string, app: boolean) => string;
-    askLink: string;
-    askApp: string;
-    /** After a no: it is not asked again. */
-    remembered: string;
+  /** What only the person can do. */
+  leftToYou: {
     heading: string;
-    linkHeading: string;
-    /** The heading of what only the person can do. */
-    leftToYou: string;
     noGh: string;
     noGhSession: string;
-    noTailscale: string;
   };
   /** A new piece left out because no one was asked about it. */
   undecided: (names: string[]) => string;
@@ -363,10 +349,10 @@ export interface Catalog {
     /** doctor's line about the topics panel of this computer. */
     topicsBoard: {
       answers: (port: number) => string;
-      silent: (port: number, command: string) => string;
-      portTaken: (port: number, command: string) => string;
-      /** Not installed, in a repo with topics. */
-      missing: string;
+      /** At the end of apply: how to open the panel. */
+      use: (command: string) => string;
+      /** There, if one is open. */
+      isOpen: (command: string) => string;
     };
     /** The lint rules against unexplained shortcuts. */
     linter: {
