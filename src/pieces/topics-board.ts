@@ -1,11 +1,11 @@
 /**
  * @file The topics panel of this computer (`topics-board`), which is not of the repo.
- * agent-kitchen never installs, updates nor starts it: `apply` leaves its scripts in
+ * agent-kitchen never updates nor starts it, and only installs its Mac app if the person says yes: `apply` leaves its scripts in
  * package.json (see scripts.ts) and says how to use them, and that one is open if so.
  */
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
+import { lacksApp, settingsFolder } from "../board-app.js";
 import type { Check } from "../piece.js";
 import { isObject, packageManager, readJson } from "../repo.js";
 import { repoMode } from "../tools.js";
@@ -21,10 +21,8 @@ const TIMEOUT_MS = 2000;
 
 /** The `port` of the board's config, or the default if the file does not give a usable one. */
 function boardPort(): number {
-  const xdg = process.env.XDG_CONFIG_HOME;
-  const folder = xdg !== undefined && isAbsolute(xdg) ? xdg : join(process.env.HOME || homedir(), ".config");
   try {
-    const { port } = JSON.parse(readFileSync(join(folder, "agent-kitchen", "board.json"), "utf8"));
+    const { port } = JSON.parse(readFileSync(join(settingsFolder(), "board.json"), "utf8"));
     return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_PORT;
   } catch {
     return DEFAULT_PORT;
@@ -55,8 +53,8 @@ export async function topicsBoardChecks(topics: boolean): Promise<Check[]> {
 }
 
 /**
- * How to use the panel, for the end of `apply`: how to open it and, if one is open, how to
- * turn it off.
+ * How to use the panel, for the end of `apply`: how to open it, how to have its Mac app if it
+ * is missing and, if one is open, how to turn it off.
  * @param root - The repo.
  * @returns The lines; none in a repo without topics.
  * @example await boardUse(root) // ["Panel de temas: ábrelo con 'bun run board' …"]
@@ -68,5 +66,5 @@ export async function boardUse(root: string): Promise<string[]> {
   if (!hasTopics(root) || (!has("board") && !(repoMode(root).kind === "runner" && canSetUp(flowVersion(root))))) return [];
   const command = (script: string, args: string): string => (has(script) ? `${packageManager(root)} run ${script}` : `npx ${NAME} ${args}`);
   const said = ui.pieces.topicsBoard;
-  return [said.use(command("board", "serve")), ...((await openPort()) === null ? [] : [said.isOpen(command("board:off", "off"))])];
+  return [said.use(command("board", "serve")), ...(lacksApp() ? [said.app(command("board:app", "app install"))] : []), ...((await openPort()) === null ? [] : [said.isOpen(command("board:off", "off"))])];
 }

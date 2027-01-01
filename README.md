@@ -140,7 +140,7 @@ npx agent-kitchen apply --lang en              # la terminal en inglés (o AGENT
 
 ## El panel de temas
 
-[`topics-board`](https://github.com/ramon-sg/topics-board) es una página en tu Mac con los temas de cada repo. **`apply` no lo instala, no lo actualiza ni lo deja corriendo**: agrega sus comandos a `package.json` y termina diciendo cómo abrirlo. Si ya hay uno abierto en tu Mac, también dice cómo apagarlo.
+[`topics-board`](https://github.com/ramon-sg/topics-board) es una página en tu Mac con los temas de cada repo. **`apply` no lo deja corriendo**: agrega sus comandos a `package.json` y termina diciendo cómo abrirlo. En una terminal también pregunta si instala su app para Mac, que después se abre sola con `board`; un no se recuerda para todos tus repos. Si ya hay uno abierto en tu Mac, también dice cómo apagarlo.
 
 ### Los comandos en `package.json`
 
@@ -148,14 +148,15 @@ En un repo en modo runner con `package.json`, `apply` junta los comandos que esc
 
 | Comando | Qué hace |
 | --- | --- |
-| `board` | Abre el panel en esa terminal; se cierra con Ctrl-C |
+| `board` | Abre el panel en esa terminal, con el link y el QR para el iPhone si tienes Tailscale, y la app si está instalada; se cierra con Ctrl-C |
 | `board:on` | Lo deja en segundo plano, hasta que lo apagues o reinicies. No arranca con tu sesión |
 | `board:off` | Apaga el de segundo plano |
-| `board:link` | Lo publica en tu Tailscale y muestra el link y el QR para el iPhone |
+| `board:link` | Muestra otra vez el link y el QR, y vuelve a publicarlo si lo habías quitado |
+| `board:app` | Instala la app para Mac |
 
-El programa es uno por Mac, así que en segundo plano sirve a todos tus repos, y `board:off` lo apaga para todos. Si lo abres en un segundo repo mientras ya está abierto, te da la dirección de ese repo. Cómo funciona, y cómo instalar su app, está en el [README de `topics-board`](https://github.com/ramon-sg/topics-board/blob/main/README.es.md#cómo-funciona). Sin `package.json`, los mismos comandos son `npx topics-board serve`, `on`, `off` y `link`. Un comando tuyo con uno de esos nombres no se mueve ni se pisa, y los de la 0.18 (`board:start` y los demás) se cambian por estos.
+El programa es uno por Mac, así que en segundo plano sirve a todos tus repos, y `board:off` lo apaga para todos. Si lo abres en un segundo repo mientras ya está abierto, te da la dirección de ese repo. Cómo funciona está en el [README de `topics-board`](https://github.com/ramon-sg/topics-board/blob/main/README.es.md#cómo-funciona). Sin `package.json`, los mismos comandos son `npx topics-board serve`, `on`, `off`, `link` y `app install`. Un comando tuyo con uno de esos nombres no se mueve ni se pisa, y los de la 0.18 (`board:start` y los demás) se cambian por estos.
 
-**`npx agent-kitchen apply --ask-again`** vuelve a preguntar todo lo que dejaste fuera del repo con un no.
+**`npx agent-kitchen apply --ask-again`** vuelve a preguntar todo lo que dejaste fuera con un no, del repo y de tu Mac.
 
 Si el repo tiene `agent-cloud-kit` y todavía no está preparado para la nube, `apply` en tu rama también ofrece correr `agent-cloud-kit prepare` al terminar. Al final dice lo que solo puedes hacer tú, como `gh auth login`.
 

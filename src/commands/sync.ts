@@ -49,7 +49,8 @@ import { issueFlowStatus, NAME as FLOW } from "../pieces/issue-flow.js";
 import { keepOwn, NAME as SKILLS, ownInPick, skillsStatus } from "../pieces/skills.js";
 import { agentsMdStatus, NAME as AGENTS_MD } from "../pieces/agents-md.js";
 import { linterStatus, NAME as LINTER } from "../pieces/linter.js";
-import { NAME as TOPICS, registerAfterPr, topicsStatus } from "../pieces/topics.js";
+import { hasTopics, NAME as TOPICS, registerAfterPr, topicsStatus } from "../pieces/topics.js";
+import { APP_INSTALL, keepAppAnswer, lacksApp, saidNoToApp } from "../board-app.js";
 import { boardUse } from "../pieces/topics-board.js";
 import { NAME as SKILLS_MANAGER, skillsManagerStatus } from "../pieces/skills-manager.js";
 import { MOVED_PIECES, NAME as RUNNER, runnerStatus } from "../pieces/runner.js";
@@ -402,7 +403,7 @@ async function syncIn(root: string, options: SyncOptions, out: Output): Promise<
     out.stdout(`${ui.nothingChanged}\n`);
     return 1;
   }
-  const beyond: Beyond = { cloud: false, left: false };
+  const beyond: Beyond = { app: null, cloud: false, left: false };
   if (place === "here") {
     if (!options.dryRun) warnHere(root, out);
     const code = await applyIn({ kind: "here", root }, options, beyond, out);
@@ -426,6 +427,8 @@ async function syncIn(root: string, options: SyncOptions, out: Output): Promise<
 
 /** What a run does beyond the repo's files, asked with the rest of the questions. */
 interface Beyond {
+  /** Whether to install the panel's Mac app; null if it was not asked. */
+  app: boolean | null;
   /** Whether to prepare the repo for the cloud at the end. */
   cloud: boolean;
   /** Whether the run ended with nothing to do by the person's choice, or only showed the steps. */
@@ -443,14 +446,21 @@ function topicsOff(options: SyncOptions, saved: Saved | null): boolean {
 }
 
 /**
- * Asks for what goes beyond the repo's files: preparing the cloud, for a run in the checkout
- * of a repo that is not prepared yet.
+ * Asks for what goes beyond the repo's files: the panel's Mac app, if the repo has topics and
+ * the Mac lacks it, and preparing the cloud, for a run in the checkout of a repo that is not
+ * prepared yet.
  * @param work - Where the run works.
  * @param beyond - Where the answers go.
  * @param cloud - Whether the repo ends the run with agent-cloud-kit.
+ * @param app - Whether the app may be asked for.
  * @returns False if the person cancelled.
  */
-async function askBeyond(work: Workplace, beyond: Beyond, cloud: boolean): Promise<boolean> {
+async function askBeyond(work: Workplace, beyond: Beyond, cloud: boolean, app: boolean): Promise<boolean> {
+  if (app && lacksApp()) {
+    const answer = await askYesNo(ui.appAsk, true);
+    if (answer === null) return false;
+    beyond.app = answer;
+  }
   if (cloud && work.kind === "here" && !cloudPrepared(work.root, baseBranch(work.root))) {
     const answer = await askYesNo(ui.cloudAsk, false);
     if (answer === null) return false;
@@ -472,15 +482,21 @@ async function askBeyond(work: Workplace, beyond: Beyond, cloud: boolean): Promi
  */
 async function finishBeyond(root: string, where: Place, options: SyncOptions, beyond: Beyond, code: number, out: Output): Promise<number> {
   if (beyond.left) return code;
+  if (beyond.app !== null) keepAppAnswer(beyond.app);
+  let worked = code;
+  if (beyond.app === true && code === 0) {
+    out.stdout(`\n${ui.appStarting}\n`);
+    if (!(await runShown(root, APP_INSTALL))) worked = 1;
+  }
   // In a clone, the scripts are in the checkout only once the PR is merged.
   const use = where === "here" && !topicsOff(options, readDecisions(root)) ? await boardUse(root) : [];
   if (use.length > 0) out.stdout(`${use.join("\n")}\n`);
   const left = out.interactive ? leftToPerson() : [];
   if (left.length > 0) out.stdout(`\n${ui.leftToYou.heading}\n${left.map((line) => `  · ${line}\n`).join("")}`);
   const prepare = beyond.cloud && code === 0 ? cloudPrepare(root) : null;
-  if (prepare === null) return code;
+  if (prepare === null) return worked;
   out.stdout(`\n${ui.cloudStarting}\n`);
-  return (await runShown(root, prepare)) ? 0 : 1;
+  return (await runShown(root, prepare)) ? worked : 1;
 }
 
 /**
@@ -625,8 +641,9 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
     return 0;
   };
   const hasCloud = !skip.includes(CLOUD) && statuses.some((status) => status.name === CLOUD && status.installed);
+  const offersApp = !topicsOff(options, saved) && (options.askAgain || !saidNoToApp());
   if (steps.length === 0) {
-    if (asks && !(await askBeyond(work, beyond, hasCloud))) {
+    if (asks && !(await askBeyond(work, beyond, hasCloud, offersApp && hasTopics(root)))) {
       beyond.left = true;
       dropRunner();
       if (wrote) return endWithoutSteps(ui.noSteps("leave", wrote));
@@ -642,7 +659,8 @@ async function applyIn(work: Workplace, options: SyncOptions, beyond: Beyond, ou
   if (leaves) beyond.left = true;
   else if (asks) {
     const cloudComes = hasCloud || (Array.isArray(chosen) && chosen.some((step) => step.piece === CLOUD));
-    if (!(await askBeyond(work, beyond, cloudComes))) {
+    const topicsCome = hasTopics(root) || (Array.isArray(chosen) && chosen.some((step) => step.piece === TOPICS));
+    if (!(await askBeyond(work, beyond, cloudComes, offersApp && topicsCome))) {
       beyond.left = true;
       chosen = null;
     }
